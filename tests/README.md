@@ -47,3 +47,8 @@ Releases: pushing a tag such as `1.3.0` runs `.github/workflows/deploy.yml`,
 which verifies that the tag, the plugin header, `MTRN_PLUGIN_VERSION` and the
 readme `Stable tag` agree and then commits to WordPress.org SVN. The files
 listed in `.distignore` are left out of the release.
+
+Readme-only updates (for example a new `Tested up to` value): pushing a change
+to `readme.txt` on `main` runs `.github/workflows/readme-update.yml`, which
+copies only the readme to SVN trunk and to the current stable tag. It never
+touches code or the listing images, and it has no dry run.

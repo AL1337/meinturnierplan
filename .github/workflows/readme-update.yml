@@ -1,0 +1,44 @@
+name: Update readme on WordPress.org
+
+# Pushes readme.txt changes on main (for example a new "Tested up to" value)
+# to the WordPress.org SVN repository without making a release: the readme
+# is copied to trunk and to the directory of the current "Stable tag".
+#
+# Only readme.txt is ever copied (IGNORE_OTHER_FILES). Code changes on main
+# never reach WordPress.org through this workflow; releases still go through
+# deploy.yml. The listing images (banners, icons, screenshots) live only in
+# SVN, so asset syncing is switched off (SKIP_ASSETS) and they stay untouched.
+#
+# The action has no dry run: a manual run commits the current readme.txt
+# of main for real.
+#
+# Required repository secrets: SVN_USERNAME and SVN_PASSWORD (the wordpress.org
+# account that owns the plugin), the same ones deploy.yml uses.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'readme.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  readme:
+    name: Push readme.txt to SVN
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Update readme.txt in trunk and the stable tag
+        uses: 10up/action-wordpress-plugin-asset-update@stable
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+          SLUG: meinturnierplan
+          README_NAME: readme.txt
+          IGNORE_OTHER_FILES: true
+          SKIP_ASSETS: true
