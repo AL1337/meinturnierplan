@@ -9,6 +9,11 @@ name: Update readme on WordPress.org
 # deploy.yml. The listing images (banners, icons, screenshots) live only in
 # SVN, so asset syncing is switched off (SKIP_ASSETS) and they stay untouched.
 #
+# The update is skipped while the "Stable tag" in readme.txt does not exist in
+# SVN yet. That is the case between merging a version bump and pushing the
+# release tag: publishing the readme then would point WordPress.org at a
+# version that is not there. deploy.yml ships the readme with the release.
+#
 # The action has no dry run: a manual run commits the current readme.txt
 # of main for real.
 #
@@ -33,7 +38,34 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check that the stable tag is released
+        id: stable
+        run: |
+          set -euo pipefail
+          STABLE=$(sed -n 's/^Stable tag: *//p' readme.txt | tr -d '\r[:space:]')
+          if ! [[ "$STABLE" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "::error::readme.txt has no usable Stable tag (found '$STABLE')"
+            exit 1
+          fi
+          URL="https://plugins.svn.wordpress.org/meinturnierplan/tags/$STABLE/"
+          STATUS=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --max-time 30 "$URL")
+          case "$STATUS" in
+            200)
+              echo "Version $STABLE is released, updating its readme."
+              echo "released=true" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              echo "::notice::Version $STABLE is not on WordPress.org yet, readme update skipped. The release deploy publishes the readme."
+              echo "released=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::Unexpected answer $STATUS from $URL"
+              exit 1
+              ;;
+          esac
+
       - name: Update readme.txt in trunk and the stable tag
+        if: steps.stable.outputs.released == 'true'
         uses: 10up/action-wordpress-plugin-asset-update@stable
         env:
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}

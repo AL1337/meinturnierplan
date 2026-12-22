@@ -51,4 +51,6 @@ listed in `.distignore` are left out of the release.
 Readme-only updates (for example a new `Tested up to` value): pushing a change
 to `readme.txt` on `main` runs `.github/workflows/readme-update.yml`, which
 copies only the readme to SVN trunk and to the current stable tag. It never
-touches code or the listing images, and it has no dry run.
+touches code or the listing images, and it has no dry run. It skips the
+update while the readme's `Stable tag` is not on WordPress.org yet, so a
+version bump can be merged before the release tag is pushed.
