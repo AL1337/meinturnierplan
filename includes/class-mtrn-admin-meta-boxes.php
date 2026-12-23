@@ -6,6 +6,7 @@
  *
  * @package MeinTurnierplan
  * @since   1.4.0
+ * @version 1.5.0
  */
 
 // Prevent direct access
@@ -75,13 +76,13 @@ class MTRN_Admin_Meta_Boxes {
     echo '<h3>' . esc_html__('Preview', 'meinturnierplan') . '</h3>';
     echo '<div id="mtrn-preview">';
     // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Output is escaped in the renderer
-    echo $this->renderer->render($this->type, $post->ID, $this->build_preview_attributes($meta_values));
+    echo $this->renderer->render($this->type, 0, MTRN_Options::form_attributes($this->type, $meta_values));
     echo '</div>';
     echo '</div>';
 
     echo '</div>';
 
-    $this->enqueue_preview_script($post->ID);
+    $this->enqueue_preview_script($post->ID, $meta_values);
   }
 
   /**
@@ -103,8 +104,6 @@ class MTRN_Admin_Meta_Boxes {
    */
   private function render_settings_form($meta_values) {
     $options = MTRN_Options::for_type($this->type);
-    $tournament_id = $meta_values['tournament_id'];
-    $language = $meta_values['language'];
 
     echo '<table class="form-table">';
 
@@ -126,6 +125,9 @@ class MTRN_Admin_Meta_Boxes {
 
         switch ($def['kind']) {
           case 'source':
+            MTRN_Admin_Utilities::render_tournament_id_field($field, $label, $value, $description);
+            break;
+
           case 'match_number':
             MTRN_Admin_Utilities::render_text_field($field, $label, $value, $description);
             break;
@@ -144,7 +146,7 @@ class MTRN_Admin_Meta_Boxes {
 
           case 'flag':
             if (!empty($def['condition'])) {
-              MTRN_Admin_Utilities::render_conditional_checkbox_field($field, $label, $value, $description, $tournament_id, $def['condition'], $language);
+              MTRN_Admin_Utilities::render_conditional_checkbox_field($field, $label, $value, $description);
             } else {
               MTRN_Admin_Utilities::render_checkbox_field($field, $label, $value, $description);
             }
@@ -174,75 +176,6 @@ class MTRN_Admin_Meta_Boxes {
     // Iframe size, written back by the resize script when the preview reports its size
     echo '<input type="hidden" id="mtrn_width" name="mtrn_width" value="' . esc_attr($meta_values['width']) . '" />';
     echo '<input type="hidden" id="mtrn_height" name="mtrn_height" value="' . esc_attr($meta_values['height']) . '" />';
-  }
-
-  /**
-   * Whether a conditional option applies to the tournament (e.g. a court
-   * column only exists when the tournament uses courts).
-   */
-  private function condition_met($condition, $tournament_id, $language) {
-    if ($tournament_id === '') {
-      return false;
-    }
-    $value = MTRN_Admin_Utilities::fetch_tournament_option($tournament_id, $condition, $language);
-    return $value === true || is_array($value);
-  }
-
-  /**
-   * Render attributes for the preview, from the admin values
-   *
-   * @return array<string, string>
-   */
-  private function build_preview_attributes($meta_values) {
-    $atts = array();
-    $tournament_id = $meta_values['tournament_id'];
-
-    foreach (MTRN_Options::for_type($this->type) as $key => $def) {
-      $value = isset($meta_values[$key]) ? (string) $meta_values[$key] : '';
-
-      switch ($def['kind']) {
-        case 'source':
-          $atts['id'] = $value;
-          break;
-        case 'language':
-          $atts['lang'] = $value;
-          break;
-        case 'group':
-          if ($value !== '') {
-            $atts['group'] = $value;
-          }
-          break;
-        case 'participant':
-          if ($value !== '' && $value !== '-1') {
-            $atts['participant'] = $value;
-          }
-          break;
-        case 'match_number':
-          if ($value !== '') {
-            $atts['gamenumbers'] = $value;
-          }
-          break;
-        case 'flag':
-          if ($value === '1' && (empty($def['condition']) || $this->condition_met($def['condition'], $tournament_id, $meta_values['language']))) {
-            $atts[$def['attr']] = '1';
-          }
-          break;
-        case 'wrap':
-          if ($value === '1') {
-            $atts['s-wrap'] = 'true';
-          }
-          break;
-        case 'style':
-        case 'size':
-          $atts[$def['attr']] = $value;
-          break;
-        case 'color_opacity':
-          $atts[$def['attr']] = MTRN_Options::combine_color_opacity($value, $meta_values[$def['opacity_key']]);
-          break;
-      }
-    }
-
-    return $atts;
   }
 
   /**
@@ -320,7 +253,6 @@ class MTRN_Admin_Meta_Boxes {
     if ($meta_values === null) {
       $meta_values = $this->get_meta_values($post_id);
     }
-    $ajax = $this->config['ajax'];
 
     return array(
       'metaBox' => array(
@@ -333,33 +265,39 @@ class MTRN_Admin_Meta_Boxes {
         'options'       => MTRN_Options::js_config($this->type),
       ),
       'preview' => array(
-        'type'              => $this->type,
-        'postId'            => intval($post_id),
-        'previewAction'     => $ajax['preview'],
-        'previewNonce'      => wp_create_nonce('mtrn_preview_nonce'),
-        'checkOptionAction' => isset($ajax['check_option']) ? $ajax['check_option'] : '',
-        'checkOptionNonce'  => wp_create_nonce('mtrn_check_option_nonce'),
-        'options'           => MTRN_Options::js_config($this->type),
+        'type'           => $this->type,
+        'tournamentPath' => '/' . MTRN_Rest_Controller::REST_NAMESPACE . '/tournament',
+        'previewPath'    => '/' . MTRN_Rest_Controller::REST_NAMESPACE . '/preview/' . $this->type,
+        'options'        => MTRN_Options::js_config($this->type),
+        'i18n'           => array(
+          'loading'       => __('Loading tournament data...', 'meinturnierplan'),
+          'notFoundTitle' => __('Tournament not found', 'meinturnierplan'),
+          'unreachable'   => __('The tournament service could not be reached. Please try again later.', 'meinturnierplan'),
+          'previewFailed' => __('The preview could not be loaded. Please try again.', 'meinturnierplan'),
+          'allMatches'    => __('All Matches', 'meinturnierplan'),
+          'default'       => __('Default', 'meinturnierplan'),
+          'finalRound'    => __('Final Round', 'meinturnierplan'),
+          /* translators: %s is the group display name */
+          'group'         => __('Group %s', 'meinturnierplan'),
+          'all'           => __('All', 'meinturnierplan'),
+          'groupsRefreshed'       => __('Groups refreshed successfully!', 'meinturnierplan'),
+          'noGroupsFound'         => __('No groups found for this tournament.', 'meinturnierplan'),
+          'participantsRefreshed' => __('Participants refreshed successfully!', 'meinturnierplan'),
+          'noParticipantsFound'   => __('No participants found for this tournament.', 'meinturnierplan'),
+        ),
       ),
     );
   }
 
-  private function enqueue_preview_script($post_id) {
-    $ajax = $this->config['ajax'];
-    $utilities = array('ajax_actions' => array($ajax['groups'], $ajax['refresh_groups']));
-    if (isset($ajax['teams'])) {
-      $utilities['ajax_actions_teams'] = array($ajax['teams'], $ajax['refresh_teams']);
-    }
-    MTRN_Admin_Utilities::render_admin_javascript_utilities($utilities);
-
+  private function enqueue_preview_script($post_id, $meta_values) {
     wp_enqueue_script(
       'mtrn-admin-preview',
       MTRN_PLUGIN_URL . 'assets/js/admin-preview.js',
-      array('jquery', 'mtrn-admin-utilities'),
+      array('jquery', 'wp-color-picker', 'wp-api-fetch', 'wp-url'),
       MTRN_PLUGIN_VERSION,
       true
     );
-    $configs = $this->localized_configs($post_id);
+    $configs = $this->localized_configs($post_id, $meta_values);
     wp_localize_script('mtrn-admin-preview', 'mtrnPreviewConfig', $configs['preview']);
   }
 

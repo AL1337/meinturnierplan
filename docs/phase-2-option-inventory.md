@@ -252,8 +252,14 @@ goldens first, then the JS goldens, because the latter read the former.
 ## Compatibility contract (must not change)
 
 Shortcode names and attributes, meta keys, block names and attributes, widget
-ids, iframe id prefixes and size message types, AJAX action names, transient
-names (`mtrn_groups_*`, `mtrn_teams_*`, `mtrn_data_*`), the
-`mtrn_service_notice_dismissed` option, and every translatable string.
+ids, iframe id prefixes and size message types, and the
+`mtrn_service_notice_dismissed` option.
 Class and file names may change (decided 2026-10-31); the two post types stay
 separate.
+
+Changed in 1.5.0 (phase 3), because only the plugin's own admin scripts used
+them: the admin-ajax actions became REST routes under `meinturnierplan/v1`
+(see `includes/class-mtrn-rest-controller.php`), and the transients
+`mtrn_groups_*`, `mtrn_teams_*` and `mtrn_data_*` became one
+`mtrn_tournament_{md5 of the ID}` per tournament. The blocks gained the
+attributes `tournamentId`, `language` and `group`; `tableId` wins when set.

@@ -28,16 +28,18 @@ if (!defined('MTRN_PLUGIN_VERSION')) {
 
 // Stand-ins for WordPress / plugin classes the units under test extend or call
 require_once __DIR__ . '/stubs/class-wp-widget.php';
+require_once __DIR__ . '/stubs/rest.php';
 
 foreach (array(
   'class-mtrn-admin-utilities.php',
   'class-mtrn-options.php',
+  'class-mtrn-tournament-data.php',
   'class-mtrn-embed-renderer.php',
   'class-mtrn-shortcodes.php',
   'class-mtrn-blocks.php',
   'class-mtrn-embed-widget.php',
   'class-mtrn-single-content-filter.php',
-  'class-mtrn-ajax-handler.php',
+  'class-mtrn-rest-controller.php',
   'class-mtrn-admin-meta-boxes.php',
 ) as $file) {
   require_once MTRN_PLUGIN_PATH . 'includes/' . $file;

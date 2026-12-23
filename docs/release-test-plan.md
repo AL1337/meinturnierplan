@@ -1,4 +1,4 @@
-# Manual release test plan (1.4.0)
+# Manual release test plan (1.5.0)
 
 Automated checks cover markup, URLs and the resize script. This plan covers
 what only a person in a browser can judge: the admin screens, the editor, the
@@ -24,8 +24,9 @@ real embeds, and the visual result. Allow about 45 minutes.
    Display Options, Responsive, Typography, Spacing & Layout, Border Settings,
    Colors, Background Colors. Preview on the right, Shortcode Generator in the
    sidebar.
-2. Enter `1447850327`. The Group select fills with Group A to D within a
-   second; the preview shows the table in the selected language.
+2. Enter `1447850327`. The tournament's name appears in green under the field,
+   the Group select fills with Group A to D within a second, and the preview
+   shows the table in the selected language.
 3. Change Language to German: the preview reloads from meinturnierplan.de
    with German headers. Pick Group B: the preview shows group B.
 4. Tick "Suppress Num Wins, Losses, etc.": the W/D/L columns disappear in
@@ -42,8 +43,12 @@ real embeds, and the visual result. Allow about 45 minutes.
    styling attributes, and ends with `width` and `height`. Click Copy; the
    success message appears.
 8. Click "Update", reload: every value persists, the preview matches.
-9. Enter a wrong tournament ID: the Group select shows the placeholder, the
-   preview shows the service's error page, no console error.
+9. Enter a wrong tournament ID: a red message appears under the field, the
+   Group row disappears and the preview says "Tournament not found". The
+   console shows the 404 of the lookup and nothing else. Enter the right ID
+   again: name, group and preview return.
+10. With the Network tab open, drag an opacity slider and type a two-digit font
+    size: each sends a single `preview` request once you pause.
 
 ## 2. Match List edit screen
 
@@ -63,10 +68,19 @@ real embeds, and the visual result. Allow about 45 minutes.
 ## 3. Block editor
 
 1. New page, insert "Tournament Table" and "Matches" blocks. Each shows a
-   placeholder with a select listing your saved posts.
-2. Select a post in each, publish, view the page: both embeds render and
-   resize to their content; nothing is clipped at 200 px.
-3. With the site language set to German (Settings, General), the block names
+   placeholder with a select listing your saved posts and a Tournament ID
+   field.
+2. Select a post in each: the block shows the real embed at its full size. A
+   click on the embed selects the block. Publish, view the page: both embeds
+   render and resize to their content; nothing is clipped at 200 px.
+3. Insert another "Tournament Table" block, enter a wrong ID and click "Show
+   tournament": an error appears under the field. Enter `1447850327`: the
+   table appears. In the sidebar change Language to German and Group to
+   Group B; the embed follows. Publish and view the page.
+4. Open a page that was made with an older version: its blocks show their
+   embeds and no "invalid content" message.
+5. Log in as an Author: steps 1 to 3 work the same.
+6. With the site language set to German (Settings, General), the block names
    and "Select a Tournament Table:" labels appear in German in the inserter.
 
 ## 4. Widgets
@@ -111,13 +125,12 @@ the (empty) content and matches the admin preview.
 
 1. Deactivate and reactivate the plugin: both post types and their single
    views still work, the service notice behaves as before.
-2. Only on a throwaway site: delete the plugin. Posts, meta, transients and
-   the notice option are removed.
+2. Only on a throwaway site: delete the plugin. Posts, meta, transients, the
+   notice option and the widget settings are removed.
 
 ## 9. Wrap-up
 
 - `debug.log` is still empty.
 - Nothing in the browser console mentions `mtrn`.
-- The admin and public pages render the same as with 1.3.0 except for the
-  documented changes: no black backgrounds for posts without saved colours,
-  embeds start at the saved size, shortcode attribute order.
+- The public pages render the same as with 1.4.0, except that an embed without
+  a Tournament ID shows a small icon instead of a page-wide one.

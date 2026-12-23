@@ -8,6 +8,7 @@
  *
  * @package MeinTurnierplan
  * @since   1.4.0
+ * @version 1.5.0
  */
 
 // Prevent direct access
@@ -55,19 +56,10 @@ final class MTRN_Options {
           'shortcode_box_id' => 'mtrn_table_shortcode',
           'nonce_action'   => 'mtrn_table_meta_box',
           'nonce_name'     => 'mtrn_table_meta_box_nonce',
-          'ajax'           => array(
-            'preview'        => 'mtrn_preview_table',
-            'groups'         => 'mtrn_get_groups',
-            'refresh_groups' => 'mtrn_refresh_groups',
-            'list'           => 'mtrn_get_tables',
-          ),
-          'preview_config'  => 'mtrnTablePreviewConfig',
-          'meta_box_config' => 'mtrnTableMetaBoxConfig',
-          'block_config'    => 'mtrnBlock',
-          'block_nonce'     => 'mtrn_block_nonce',
           'block_json'      => 'blocks/tournament-table/block.json',
           'block_title'     => __('Tournament Table', 'meinturnierplan'),
-          'block_description' => __('Display a tournament table from your custom post types.', 'meinturnierplan'),
+          'block_description' => __('Display a saved tournament table or any tournament by its ID.', 'meinturnierplan'),
+          'block_direct_help' => __('Shown with the default styling. To change colors, fonts or columns, create a Tournament Table and select it here.', 'meinturnierplan'),
           'block_select_label' => __('Select a Tournament Table:', 'meinturnierplan'),
           'select_placeholder' => __('Please select a Tournament Table.', 'meinturnierplan'),
           'select_label'    => __('Select a Tournament Table', 'meinturnierplan'),
@@ -96,22 +88,10 @@ final class MTRN_Options {
           'shortcode_box_id' => 'mtrn_matches_shortcode',
           'nonce_action'   => 'mtrn_matches_meta_box',
           'nonce_name'     => 'mtrn_matches_meta_box_nonce',
-          'ajax'           => array(
-            'preview'        => 'mtrn_preview_matches',
-            'groups'         => 'mtrn_get_matches_groups',
-            'refresh_groups' => 'mtrn_refresh_matches_groups',
-            'teams'          => 'mtrn_get_matches_teams',
-            'refresh_teams'  => 'mtrn_refresh_matches_teams',
-            'check_option'   => 'mtrn_check_tournament_option',
-            'list'           => 'mtrn_get_matches',
-          ),
-          'preview_config'  => 'mtrnMatchesPreviewConfig',
-          'meta_box_config' => 'mtrnMatchesMetaBoxConfig',
-          'block_config'    => 'mtrnMatchesBlock',
-          'block_nonce'     => 'mtrn_matches_block_nonce',
           'block_json'      => 'blocks/tournament-matches/block.json',
           'block_title'     => __('Matches', 'meinturnierplan'),
-          'block_description' => __('Display matches from your custom post types.', 'meinturnierplan'),
+          'block_description' => __('Display a saved match list or the matches of any tournament by its ID.', 'meinturnierplan'),
+          'block_direct_help' => __('Shown with the default styling. To change colors, fonts or columns, create a Tournament Match List and select it here.', 'meinturnierplan'),
           'block_select_label' => __('Select a Matches Table:', 'meinturnierplan'),
           'select_placeholder' => __('Please select a Matches Table.', 'meinturnierplan'),
           'select_label'    => __('Select a Matches Table', 'meinturnierplan'),
@@ -182,7 +162,7 @@ final class MTRN_Options {
    *  - param: URL parameter (style key inside s[...], bare flag name, or query key)
    *  - default: renderer default; admin_default when the admin form differs
    *  - min, max: number field limits
-   *  - condition: tournament JSON field that must be truthy for the row to show
+   *  - condition: tournament JSON field that must be set for the row to show (see MTRN_Tournament_Data)
    *  - opacity_key, opacity_default, color_default: for color_opacity options
    *
    * @return array<string, array>
@@ -433,6 +413,15 @@ final class MTRN_Options {
   }
 
   /**
+   * The tournament features some options depend on (showCourts, ...).
+   *
+   * @return string[]
+   */
+  public static function conditions() {
+    return array_values(array_unique(array_column(self::definitions(), 'condition')));
+  }
+
+  /**
    * Description of an option for one type.
    */
   public static function description($def, $type) {
@@ -555,8 +544,7 @@ final class MTRN_Options {
   private static function attribute_value($def, array $atts) {
     $names = array($def['attr']);
     if (!empty($def['attr_aliases'])) {
-      // Aliases win when set: 'setlang' is what the shortcode handler maps 'lang' to,
-      // 'match_number' is what the admin preview sends.
+      // Aliases win when set: 'setlang' is what the shortcode handler maps 'lang' to
       $names = array_merge($def['attr_aliases'], $names);
     }
     foreach ($names as $name) {
@@ -565,6 +553,52 @@ final class MTRN_Options {
       }
     }
     return '';
+  }
+
+  /**
+   * Render attributes for a set of admin form values: the saved settings when
+   * the edit screen opens, the current field values in the live preview.
+   *
+   * An empty style value means the built-in default, as in the renderer.
+   *
+   * @param string $type   'table' or 'matches'.
+   * @param array  $values Option key => value, as in meta_defaults().
+   * @return array<string, string>
+   */
+  public static function form_attributes($type, array $values) {
+    $atts = array();
+
+    foreach (self::for_type($type) as $key => $def) {
+      $value = isset($values[$key]) ? (string) $values[$key] : '';
+
+      switch ($def['kind']) {
+        case 'participant':
+          $atts[$def['attr']] = $value === '-1' ? '' : $value;
+          break;
+        case 'flag':
+          $atts[$def['attr']] = $value === '1' ? '1' : '0';
+          break;
+        case 'wrap':
+          $atts[$def['attr']] = $value === '1' ? 'true' : 'false';
+          break;
+        case 'size':
+          $atts[$def['attr']] = $value !== '' ? $value : $def['admin_default'];
+          break;
+        case 'style':
+          $value = ltrim($value, '#');
+          $atts[$def['attr']] = $value !== '' ? $value : $def['default'];
+          break;
+        case 'color_opacity':
+          $color = ltrim($value, '#');
+          $opacity = isset($values[$def['opacity_key']]) ? (string) $values[$def['opacity_key']] : '';
+          $atts[$def['attr']] = self::combine_color_opacity($color !== '' ? $color : $def['color_default'], $opacity !== '' ? $opacity : $def['opacity_default']);
+          break;
+        default:
+          $atts[$def['attr']] = $value;
+      }
+    }
+
+    return $atts;
   }
 
   /**
@@ -650,6 +684,7 @@ final class MTRN_Options {
         $item['color'] = true;
       }
       if ($def['kind'] === 'color_opacity') {
+        $item['opacityKey'] = $def['opacity_key'];
         $item['opacityField'] = self::FIELD_PREFIX . $def['opacity_key'];
         $item['colorDefault'] = $def['color_default'];
         $item['opacityDefault'] = $def['opacity_default'];

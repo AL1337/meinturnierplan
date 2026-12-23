@@ -4,7 +4,7 @@
  *
  * @package MeinTurnierplan
  * @since   0.1.0
- * @version 1.4.0
+ * @version 1.5.0
  */
 
 // Prevent direct access
@@ -119,14 +119,14 @@ class MTRN_Installer {
   }
 
   /**
-   * Delete the cached tournament data (groups, teams, options) fetched from
-   * the MeinTurnierplan JSON API. Transient names are mtrn_groups_{lang}_{id},
-   * mtrn_teams_{lang}_{id} and mtrn_data_{lang}_{id}.
+   * Delete the cached tournament data fetched from the MeinTurnierplan JSON
+   * API: mtrn_tournament_{hash}, and the names used before 1.5.0
+   * (mtrn_groups_*, mtrn_teams_* and mtrn_data_*).
    */
   private static function delete_cached_tournament_data() {
     global $wpdb;
 
-    foreach (array('mtrn_groups_', 'mtrn_teams_', 'mtrn_data_') as $prefix) {
+    foreach (array('mtrn_tournament_', 'mtrn_groups_', 'mtrn_teams_', 'mtrn_data_') as $prefix) {
       // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transients are removed by prefix; there is no API for that
       $wpdb->query($wpdb->prepare(
         "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
@@ -146,6 +146,11 @@ class MTRN_Installer {
     // Remove plugin options
     delete_option('mtrn_plugin_version');
     delete_option('mtrn_default_settings');
+
+    // Remove the settings of our widgets
+    foreach (array_column(MTRN_Options::types(), 'widget_id') as $widget_id) {
+      delete_option('widget_' . $widget_id);
+    }
 
     // Remove all posts of our custom post types
     $post_types = array_column(MTRN_Options::types(), 'post_type');

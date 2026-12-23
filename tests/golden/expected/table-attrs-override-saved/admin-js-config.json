@@ -179,6 +179,7 @@
                 "field": "mtrn_bg_color",
                 "default": "00000000",
                 "color": true,
+                "opacityKey": "bg_opacity",
                 "opacityField": "mtrn_bg_opacity",
                 "colorDefault": "000000",
                 "opacityDefault": "0"
@@ -190,6 +191,7 @@
                 "field": "mtrn_head_bg_color",
                 "default": "eeeeffff",
                 "color": true,
+                "opacityKey": "head_bg_opacity",
                 "opacityField": "mtrn_head_bg_opacity",
                 "colorDefault": "eeeeff",
                 "opacityDefault": "100"
@@ -201,6 +203,7 @@
                 "field": "mtrn_even_bg_color",
                 "default": "f0f8ffb0",
                 "color": true,
+                "opacityKey": "even_bg_opacity",
                 "opacityField": "mtrn_even_bg_opacity",
                 "colorDefault": "f0f8ff",
                 "opacityDefault": "69"
@@ -212,6 +215,7 @@
                 "field": "mtrn_odd_bg_color",
                 "default": "ffffffb0",
                 "color": true,
+                "opacityKey": "odd_bg_opacity",
                 "opacityField": "mtrn_odd_bg_opacity",
                 "colorDefault": "ffffff",
                 "opacityDefault": "69"
@@ -223,6 +227,7 @@
                 "field": "mtrn_hover_bg_color",
                 "default": "eeeeffb0",
                 "color": true,
+                "opacityKey": "hover_bg_opacity",
                 "opacityField": "mtrn_hover_bg_opacity",
                 "colorDefault": "eeeeff",
                 "opacityDefault": "69"
@@ -245,11 +250,8 @@
     },
     "preview": {
         "type": "table",
-        "postId": 102,
-        "previewAction": "mtrn_preview_table",
-        "previewNonce": "nonce",
-        "checkOptionAction": "",
-        "checkOptionNonce": "nonce",
+        "tournamentPath": "/meinturnierplan/v1/tournament",
+        "previewPath": "/meinturnierplan/v1/preview/table",
         "options": [
             {
                 "key": "tournament_id",
@@ -423,6 +425,7 @@
                 "field": "mtrn_bg_color",
                 "default": "00000000",
                 "color": true,
+                "opacityKey": "bg_opacity",
                 "opacityField": "mtrn_bg_opacity",
                 "colorDefault": "000000",
                 "opacityDefault": "0"
@@ -434,6 +437,7 @@
                 "field": "mtrn_head_bg_color",
                 "default": "eeeeffff",
                 "color": true,
+                "opacityKey": "head_bg_opacity",
                 "opacityField": "mtrn_head_bg_opacity",
                 "colorDefault": "eeeeff",
                 "opacityDefault": "100"
@@ -445,6 +449,7 @@
                 "field": "mtrn_even_bg_color",
                 "default": "f0f8ffb0",
                 "color": true,
+                "opacityKey": "even_bg_opacity",
                 "opacityField": "mtrn_even_bg_opacity",
                 "colorDefault": "f0f8ff",
                 "opacityDefault": "69"
@@ -456,6 +461,7 @@
                 "field": "mtrn_odd_bg_color",
                 "default": "ffffffb0",
                 "color": true,
+                "opacityKey": "odd_bg_opacity",
                 "opacityField": "mtrn_odd_bg_opacity",
                 "colorDefault": "ffffff",
                 "opacityDefault": "69"
@@ -467,6 +473,7 @@
                 "field": "mtrn_hover_bg_color",
                 "default": "eeeeffb0",
                 "color": true,
+                "opacityKey": "hover_bg_opacity",
                 "opacityField": "mtrn_hover_bg_opacity",
                 "colorDefault": "eeeeff",
                 "opacityDefault": "69"
@@ -485,13 +492,21 @@
                 "field": "mtrn_height",
                 "default": "200"
             }
-        ]
-    },
-    "adminUtils": {
-        "fieldPrefix": "mtrn_",
-        "ajaxActions": [
-            "mtrn_get_groups",
-            "mtrn_refresh_groups"
-        ]
+        ],
+        "i18n": {
+            "loading": "Loading tournament data...",
+            "notFoundTitle": "Tournament not found",
+            "unreachable": "The tournament service could not be reached. Please try again later.",
+            "previewFailed": "The preview could not be loaded. Please try again.",
+            "allMatches": "All Matches",
+            "default": "Default",
+            "finalRound": "Final Round",
+            "group": "Group %s",
+            "all": "All",
+            "groupsRefreshed": "Groups refreshed successfully!",
+            "noGroupsFound": "No groups found for this tournament.",
+            "participantsRefreshed": "Participants refreshed successfully!",
+            "noParticipantsFound": "No participants found for this tournament."
+        }
     }
 }

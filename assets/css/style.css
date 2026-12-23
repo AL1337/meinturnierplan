@@ -280,6 +280,25 @@ input[type="number"].regular-text {
   color: #343a40;
 }
 
+/* Result of the tournament lookup, under the Tournament ID field */
+.mtrn-tournament-status {
+  margin: 6px 0 0;
+  font-weight: 600;
+}
+.mtrn-tournament-status:empty {
+  margin: 0;
+}
+.mtrn-tournament-status.is-loading {
+  color: #646970;
+  font-weight: 400;
+}
+.mtrn-tournament-status.is-found {
+  color: #007017;
+}
+.mtrn-tournament-status.is-error {
+  color: #b32d2e;
+}
+
 /* Conditional field visibility (group row, conditional checkboxes) */
 .mtrn-field-hidden {
   display: none;

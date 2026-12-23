@@ -2,11 +2,11 @@
   "$schema": "https://schemas.wp.org/trunk/block.json",
   "apiVersion": 3,
   "name": "meinturnierplan/tournament-table",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "title": "Tournament Table",
   "category": "widgets",
   "icon": "editor-table",
-  "description": "Display a tournament table from your custom post types.",
+  "description": "Display a saved tournament table or any tournament by its ID.",
   "supports": {
     "html": false,
     "align": [
@@ -27,7 +27,22 @@
     "tableName": {
       "type": "string",
       "default": ""
+    },
+    "tournamentId": {
+      "type": "string",
+      "default": "",
+      "role": "content"
+    },
+    "language": {
+      "type": "string",
+      "default": ""
+    },
+    "group": {
+      "type": "string",
+      "default": ""
     }
   },
-  "editorScript": "mtrn-blocks"
+  "editorScript": "mtrn-blocks",
+  "script": "mtrn-frontend-scripts",
+  "style": "mtrn-frontend-styles"
 }

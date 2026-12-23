@@ -4,7 +4,7 @@
  *
  * @package MeinTurnierplan
  * @since   0.1.0
- * @version 1.4.0
+ * @version 1.5.0
  */
 
 // Prevent direct access
@@ -30,7 +30,7 @@ class MTRN_Plugin {
   public $shortcodes;
   public $blocks;
   public $meta_boxes = array();
-  public $ajax_handler;
+  public $rest_controller;
   public $assets;
   public $installer;
   public $single_content_filter;
@@ -69,9 +69,10 @@ class MTRN_Plugin {
    * Include required core files
    */
   public function includes() {
-    // Option registry and the shared embed renderer
+    // Option registry, tournament lookup and the shared embed renderer
     include_once MTRN_PLUGIN_PATH . 'includes/class-mtrn-admin-utilities.php';
     include_once MTRN_PLUGIN_PATH . 'includes/class-mtrn-options.php';
+    include_once MTRN_PLUGIN_PATH . 'includes/class-mtrn-tournament-data.php';
     include_once MTRN_PLUGIN_PATH . 'includes/class-mtrn-embed-renderer.php';
 
     // Post types
@@ -83,9 +84,9 @@ class MTRN_Plugin {
     include_once MTRN_PLUGIN_PATH . 'includes/class-mtrn-embed-widget.php';
     include_once MTRN_PLUGIN_PATH . 'includes/class-mtrn-single-content-filter.php';
 
-    // Admin
+    // Admin and block editor
+    include_once MTRN_PLUGIN_PATH . 'includes/class-mtrn-rest-controller.php';
     include_once MTRN_PLUGIN_PATH . 'includes/class-mtrn-admin-meta-boxes.php';
-    include_once MTRN_PLUGIN_PATH . 'includes/class-mtrn-ajax-handler.php';
     include_once MTRN_PLUGIN_PATH . 'includes/class-mtrn-assets.php';
     include_once MTRN_PLUGIN_PATH . 'includes/class-mtrn-admin-notices.php';
   }
@@ -103,7 +104,7 @@ class MTRN_Plugin {
     foreach (array_keys(MTRN_Options::types()) as $type) {
       $this->meta_boxes[$type] = new MTRN_Admin_Meta_Boxes($type, $this->renderer);
     }
-    $this->ajax_handler = new MTRN_Ajax_Handler($this->renderer);
+    $this->rest_controller = new MTRN_Rest_Controller($this->renderer);
     $this->admin_notices = new MTRN_Admin_Notices();
     $this->assets = new MTRN_Assets();
 

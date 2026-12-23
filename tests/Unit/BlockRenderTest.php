@@ -8,8 +8,8 @@ use MTRN_Blocks;
 use MTRN_Embed_Renderer;
 
 /**
- * The blocks only store a post ID; everything else comes from the post meta.
- * These tests make sure the saved settings reach the embed URL.
+ * A block stores the ID of a saved post, whose settings must reach the embed
+ * URL, or a tournament ID with a language and a group.
  */
 class BlockRenderTest extends TestCase {
 
@@ -73,5 +73,35 @@ class BlockRenderTest extends TestCase {
     $this->assertSame('14', $query['s']['ehrsize']);
     $this->assertSame(array('sf', 'st'), $this->flags($html));
     $this->assertHasNoResponsiveWrapper($html);
+  }
+
+  public function test_a_tournament_id_is_rendered_with_the_default_styling(): void {
+    $block = new MTRN_Blocks(new MTRN_Embed_Renderer());
+
+    $html = $block->render_block('table', array('tableId' => '', 'tournamentId' => ' direct1 ', 'language' => 'fr', 'group' => '2'));
+    $query = $this->query($html);
+
+    $this->assertSame('tournoiplus.fr', $this->host($html));
+    $this->assertSame('/displayTable.php', $this->path($html));
+    $this->assertSame('direct1', $query['id']);
+    $this->assertSame('fr', $query['setlang']);
+    $this->assertSame('2', $query['gr']);
+    $this->assertSame('173f75', $query['s']['maincolor']);
+    $this->assertSame(array(), $this->flags($html));
+
+    $html = $block->render_block('matches', array('tournamentId' => 'direct1', 'language' => '', 'group' => ''));
+    $this->assertSame('tournamentbase.co.uk', $this->host($html));
+    $this->assertSame('/displayMatches.php', $this->path($html));
+    $this->assertArrayNotHasKey('gr', $this->query($html));
+  }
+
+  public function test_a_saved_post_wins_over_a_tournament_id(): void {
+    $this->meta[42] = array('_mtrn_tournament_id' => 'saved42');
+    $block = new MTRN_Blocks(new MTRN_Embed_Renderer());
+
+    $html = $block->render_block('table', array('tableId' => '42', 'tournamentId' => 'direct1', 'group' => '2'));
+
+    $this->assertSame('saved42', $this->query($html)['id']);
+    $this->assertArrayNotHasKey('gr', $this->query($html));
   }
 }

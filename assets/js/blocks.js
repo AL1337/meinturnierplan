@@ -1,20 +1,30 @@
 /**
  * Block editor: the "Tournament Table" and "Matches" blocks.
  *
- * Both blocks pick one saved post; everything else comes from that post's
- * settings. Per-block names, labels and AJAX details are localized by PHP
- * as window.mtrnBlocks.
+ * A block shows a saved table / match list, or any tournament by its ID. The
+ * source is chosen in the placeholder and can be changed in the sidebar; the
+ * canvas shows the real embed, rendered by PHP. Texts, REST paths and the
+ * language list are localized by PHP as window.mtrnBlocks.
  *
  * @package MeinTurnierplan
  * @since   1.4.0
+ * @version 1.5.0
  */
 
 (function(wp) {
+  'use strict';
+
   const { registerBlockType } = wp.blocks;
-  const { createElement: el, useState, useEffect } = wp.element;
-  const { SelectControl, Placeholder, Spinner } = wp.components;
-  const { useBlockProps } = wp.blockEditor || {};
-  const blocks = window.mtrnBlocks || {};
+  const { createElement: el, Fragment, useEffect, useState } = wp.element;
+  const { Button, Disabled, Notice, PanelBody, Placeholder, SelectControl, TextControl } = wp.components;
+  const { InspectorControls, useBlockProps } = wp.blockEditor;
+  const { addQueryArgs } = wp.url;
+  const apiFetch = wp.apiFetch;
+  const ServerSideRender = wp.serverSideRender;
+
+  const config = window.mtrnBlocks || {};
+  const types = config.types || {};
+  const i18n = config.i18n || {};
 
   const icon = el('svg', { width: 24, height: 24, viewBox: '0 0 24 24' },
     el('path', {
@@ -23,68 +33,235 @@
     })
   );
 
-  Object.keys(blocks).forEach(function(type) {
-    const block = blocks[type];
+  // Answers are shared by all blocks on the page; failed requests are not kept
+  const requests = {};
+  function fetchOnce(path) {
+    if (!requests[path]) {
+      requests[path] = apiFetch({ path: path }).catch(function(error) {
+        delete requests[path];
+        throw error;
+      });
+    }
+    return requests[path];
+  }
 
+  function fetchTournament(id) {
+    return fetchOnce(addQueryArgs(config.tournamentPath, { id: id, language: config.defaultLanguage }));
+  }
+
+  function errorMessage(error) {
+    // Our own REST errors carry a translated message
+    return error && /^mtrn_/.test(error.code || '') && error.message ? error.message : i18n.unreachable;
+  }
+
+  // State of one request: { data } once answered, { error } when it failed, {} before
+  function useRequest(key, request) {
+    const [state, setState] = useState({});
+
+    useEffect(function() {
+      let current = true;
+      setState({});
+      if (key) {
+        request().then(function(data) {
+          if (current) {
+            setState({ data: data });
+          }
+        }, function(error) {
+          if (current) {
+            setState({ error: error });
+          }
+        });
+      }
+      return function() {
+        current = false;
+      };
+    }, [key]);
+
+    return state;
+  }
+
+  /**
+   * Choose a saved post, or enter a Tournament ID
+   */
+  function SourceControls(props) {
+    const { block, attributes, setAttributes } = props;
+    const { tableId, tableName, tournamentId, language } = attributes;
+    const posts = useRequest(block.postsPath, () => fetchOnce(block.postsPath));
+    const [draft, setDraft] = useState(tournamentId);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+
+    // Follow undo, redo and a change made in the other place these controls appear
+    useEffect(function() {
+      setDraft(tournamentId);
+      setError('');
+    }, [tournamentId]);
+
+    const postOptions = [{ value: '', label: block.selectEmpty }].concat((posts.data || []).map(function(post) {
+      return { value: post.id, label: post.title || '#' + post.id };
+    }));
+    if (tableId && !postOptions.some(option => option.value === String(tableId))) {
+      // Still loading, or the post is not published any more
+      postOptions.push({ value: String(tableId), label: tableName || '#' + tableId });
+    }
+
+    const selectPost = function(value) {
+      const post = (posts.data || []).find(item => item.id === value);
+      setAttributes({ tableId: value, tableName: post ? post.title : '', tournamentId: '', language: '', group: '' });
+    };
+
+    const showTournament = function(event) {
+      event.preventDefault();
+      const id = draft.trim();
+      if (!id || busy) {
+        return;
+      }
+
+      const use = function() {
+        setBusy(false);
+        setDraft(id);
+        if (id !== tournamentId) {
+          setAttributes({ tournamentId: id, language: language || config.defaultLanguage, group: '', tableId: '', tableName: '' });
+        }
+      };
+
+      setBusy(true);
+      setError('');
+      fetchTournament(id).then(use, function(reason) {
+        if (reason && reason.code === 'mtrn_tournament_not_found') {
+          setBusy(false);
+          setError(errorMessage(reason));
+        } else {
+          use(); // The ID cannot be checked right now, which does not make it wrong
+        }
+      });
+    };
+
+    return el('div', { className: 'mtrn-block-source' },
+      el(SelectControl, {
+        __nextHasNoMarginBottom: true,
+        __next40pxDefaultSize: true,
+        label: block.selectLabel,
+        value: String(tableId || ''),
+        options: postOptions,
+        help: posts.error ? i18n.listFailed : undefined,
+        onChange: selectPost
+      }),
+      el('form', { onSubmit: showTournament, style: { marginTop: '16px' } },
+        el(TextControl, {
+          __nextHasNoMarginBottom: true,
+          __next40pxDefaultSize: true,
+          label: i18n.enterId,
+          value: draft,
+          autoComplete: 'off',
+          onChange: function(value) {
+            setDraft(value);
+            setError('');
+          }
+        }),
+        error && el(Notice, { status: 'error', isDismissible: false }, error),
+        el(Button, {
+          variant: 'secondary',
+          type: 'submit',
+          isBusy: busy,
+          disabled: busy || !draft.trim(),
+          style: { marginTop: '8px' }
+        }, i18n.show)
+      )
+    );
+  }
+
+  /**
+   * Language and group of a tournament entered by its ID
+   */
+  function TournamentControls(props) {
+    const { block, attributes, setAttributes } = props;
+    const { tournamentId, language, group } = attributes;
+    const tournament = useRequest(tournamentId, () => fetchTournament(tournamentId));
+
+    const groupOptions = [{ value: '', label: block.groupEmpty }];
+    if (tournament.data) {
+      tournament.data.groups.forEach(function(name, index) {
+        groupOptions.push({ value: String(index + 1), label: i18n.groupName.replace('%s', name) });
+      });
+      if (tournament.data.hasFinalRound) {
+        groupOptions.push({ value: '90', label: i18n.finalRound });
+      }
+    }
+    if (group && !groupOptions.some(option => option.value === group)) {
+      groupOptions.push({ value: group, label: i18n.groupName.replace('%s', group) });
+    }
+
+    let status = i18n.loading;
+    if (tournament.error) {
+      status = errorMessage(tournament.error);
+    } else if (tournament.data) {
+      status = tournament.data.name;
+    }
+
+    return el(PanelBody, { title: status },
+      tournament.error && el(Notice, { status: 'warning', isDismissible: false }, status),
+      el(SelectControl, {
+        __nextHasNoMarginBottom: true,
+        __next40pxDefaultSize: true,
+        label: i18n.language,
+        value: language || 'en',
+        options: config.languages,
+        onChange: value => setAttributes({ language: value })
+      }),
+      el('div', { style: { marginTop: '16px' } },
+        el(SelectControl, {
+          __nextHasNoMarginBottom: true,
+          __next40pxDefaultSize: true,
+          label: i18n.group,
+          value: group,
+          options: groupOptions,
+          onChange: value => setAttributes({ group: value })
+        })
+      ),
+      el('p', { className: 'components-base-control__help', style: { marginTop: '16px' } }, block.directHelp)
+    );
+  }
+
+  Object.keys(types).forEach(function(type) {
+    const block = types[type];
+
+    // Attributes, supports and category come from block.json
     registerBlockType(block.name, {
       title: block.title,
       icon: icon,
-      category: 'widgets',
       description: block.description,
-
-      attributes: {
-        tableId: { type: 'string', default: '' },
-        tableName: { type: 'string', default: '' }
-      },
 
       edit: function(props) {
         const { attributes, setAttributes } = props;
-        const { tableId } = attributes;
-        const [posts, setPosts] = useState([]);
-        const [loading, setLoading] = useState(true);
-        const blockProps = useBlockProps ? useBlockProps() : {};
+        const { tableId, tournamentId, language, group } = attributes;
+        const blockProps = useBlockProps();
+        const isSaved = Number(tableId) > 0;
+        const controls = { block: block, attributes: attributes, setAttributes: setAttributes };
 
-        // Load the saved posts of this type once
-        useEffect(() => {
-          const formData = new FormData();
-          formData.append('action', block.action);
-          formData.append('nonce', block.nonce);
-
-          fetch(block.ajaxUrl, { method: 'POST', body: formData })
-            .then(response => response.json())
-            .then(data => {
-              if (data.success) {
-                setPosts(data.data);
-              }
-              setLoading(false);
-            })
-            .catch(error => {
-              console.error('Error fetching posts:', error);
-              setLoading(false);
-            });
-        }, []);
-
-        const onChange = function(value) {
-          const selected = posts.find(post => String(post.value) === String(value));
-          setAttributes({ tableId: value, tableName: selected ? selected.label : '' });
-        };
-
-        if (loading) {
+        if (!isSaved && !tournamentId) {
           return el('div', blockProps,
-            el('div', { className: 'components-placeholder' },
-              el(Placeholder, { icon: icon, label: block.title }, el(Spinner))
+            el(Placeholder, { icon: icon, label: block.title, instructions: block.description },
+              el(SourceControls, controls)
             )
           );
         }
 
-        return el('div', blockProps,
-          el(Placeholder, { icon: icon, label: block.title },
-            el(SelectControl, {
-              label: block.selectLabel,
-              value: tableId,
-              options: posts,
-              onChange: onChange
-            })
+        return el(Fragment, null,
+          el(InspectorControls, null,
+            !isSaved && el(TournamentControls, controls),
+            el(PanelBody, { title: i18n.source },
+              el(SourceControls, controls)
+            )
+          ),
+          el('div', blockProps,
+            // Disabled: a click selects the block instead of landing in the embed
+            el(Disabled, null,
+              el(ServerSideRender, {
+                block: block.name,
+                attributes: isSaved ? { tableId: String(tableId) } : { tournamentId: tournamentId, language: language, group: group }
+              })
+            )
           )
         );
       },

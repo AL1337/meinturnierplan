@@ -3,7 +3,7 @@
  * Golden (characterization) cases for the phase 2 refactor.
  *
  * Each case describes a saved post (meta) and, optionally, shortcode
- * attributes, a live-preview POST and a save POST. GoldenTest renders every
+ * attributes, live-preview form values and a save POST. GoldenTest renders every
  * applicable channel and compares the output with tests/golden/expected/.
  * Regenerate with:  MTRN_UPDATE_GOLDENS=1 vendor/bin/phpunit --filter GoldenTest
  */
@@ -52,8 +52,8 @@ return array(
     'atts' => array('id' => 'golden1', 'lang' => 'de', 'group' => '2', 'sw' => '1', 'nav' => '1', 's-maincolor' => '222222', 's-bgeven' => '777777ff', 's-wrap' => 'true', 'width' => '640', 'height' => '480'),
     'preview_post' => array(
       'tournament_id' => 'golden1', 'font_size' => '11', 'header_font_size' => '12', 'bsizeh' => '2', 'bsizev' => '3', 'bsizeoh' => '4', 'bsizeov' => '5', 'bbsize' => '6',
-      'table_padding' => '4', 'inner_padding' => '6', 'text_color' => '111111', 'main_color' => '222222', 'bg_color' => '55555580', 'logo_size' => '24',
-      'border_color' => '333333', 'head_bottom_border_color' => '444444', 'even_bg_color' => '777777ff', 'odd_bg_color' => '88888840', 'hover_bg_color' => '999999bf', 'head_bg_color' => '66666600',
+      'table_padding' => '4', 'inner_padding' => '6', 'text_color' => '#111111', 'main_color' => '#222222', 'bg_color' => '#555555', 'bg_opacity' => '50', 'logo_size' => '24',
+      'border_color' => '#333333', 'head_bottom_border_color' => '#444444', 'even_bg_color' => '#777777', 'even_bg_opacity' => '100', 'odd_bg_color' => '#888888', 'odd_bg_opacity' => '25', 'hover_bg_color' => '#999999', 'hover_bg_opacity' => '75', 'head_bg_color' => '#666666', 'head_bg_opacity' => '0',
       'suppress_wins' => '1', 'suppress_logos' => '1', 'suppress_num_matches' => '0', 'projector_presentation' => '1', 'navigation_for_groups' => '0', 'responsive' => '1',
       'language' => 'de', 'group' => '2',
     ),
@@ -109,8 +109,8 @@ return array(
     'preview_post' => array(
       'tournament_id' => 'golden1', 'font_size' => '13', 'header_font_size' => '14', 'bsizeh' => '2', 'bsizev' => '2', 'bsizeoh' => '3', 'bsizeov' => '3', 'bbsize' => '4',
       'ehrsize' => '15', 'ehrtop' => '7', 'ehrbottom' => '1', 'table_padding' => '3', 'inner_padding' => '8',
-      'text_color' => 'aaaaaa', 'main_color' => 'bbbbb1', 'bg_color' => 'eeeeee1a', 'border_color' => 'cccccc', 'head_bottom_border_color' => 'dddddd',
-      'even_bg_color' => 'a1a1a1b0', 'odd_bg_color' => 'b2b2b200', 'hover_bg_color' => 'c3c3c3ff', 'head_bg_color' => 'f1f1f1e6',
+      'text_color' => '#aaaaaa', 'main_color' => '#bbbbb1', 'bg_color' => '#eeeeee', 'bg_opacity' => '10', 'border_color' => '#cccccc', 'head_bottom_border_color' => '#dddddd',
+      'even_bg_color' => '#a1a1a1', 'even_bg_opacity' => '69', 'odd_bg_color' => '#b2b2b2', 'odd_bg_opacity' => '0', 'hover_bg_color' => '#c3c3c3', 'hover_bg_opacity' => '100', 'head_bg_color' => '#f1f1f1', 'head_bg_opacity' => '90',
       'projector_presentation' => '1', 'si' => '1', 'sf' => '1', 'st' => '0', 'sg' => '1', 'sr' => '0', 'se' => '1', 'sp' => '0', 'sh' => '1', 'responsive' => '1',
       'language' => 'it', 'group' => '90', 'participant' => '3', 'match_number' => '2-7',
     ),

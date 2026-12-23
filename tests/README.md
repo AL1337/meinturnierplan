@@ -16,11 +16,16 @@ PLAYWRIGHT_CHANNEL=chrome npm run test:e2e   # frontend embed resize tests (test
 
 The PHP tests use Brain Monkey to stub WordPress functions, so they need no
 WordPress install or database. They cover the embed URL and markup produced
-from shortcode attributes and post meta, and the JSON API helpers.
+from shortcode attributes and post meta, the tournament lookup and the REST
+routes.
 
 The Playwright tests load the real `assets/js/frontend.js` into a blank page
 and serve fake embeds from intercepted routes, so they never contact the
-MeinTurnierplan service.
+MeinTurnierplan service. `admin-preview.spec.js` covers the edit screen script:
+when it sends requests and how it reports a wrong Tournament ID. It runs on the
+PHP-captured forms described below, with the REST calls answered by
+`admin-screen.js`. The block editor script has no automated test, because it
+needs a running WordPress; check it with `docs/release-test-plan.md`.
 
 ## Golden (characterization) tests
 

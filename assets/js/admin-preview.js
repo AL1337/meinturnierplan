@@ -1,192 +1,349 @@
 /**
- * Admin live preview
+ * Edit screen of a tournament table or match list
  *
- * Posts the current form values to the preview AJAX action and swaps the
- * preview embed, loads the tournament's groups / participants, and shows the
- * conditional rows (court, group, referee, final-round options) only when
- * the tournament has that feature. Driven by mtrnPreviewConfig.
+ * The page is printed with the saved settings only. This script looks the
+ * tournament up once, fills the group / participant selects, shows the
+ * options the tournament supports and reports a wrong Tournament ID. Changes
+ * to the form refresh the preview, one request per change. Driven by
+ * mtrnPreviewConfig.
  *
  * @package MeinTurnierplan
  * @since   1.4.0
+ * @version 1.5.0
  */
 
-(function($) {
+(function($, wp) {
   'use strict';
 
   var config = window.mtrnPreviewConfig || {};
   var options = config.options || [];
+  var i18n = config.i18n || {};
   var isMatches = config.type === 'matches';
-  var listContext = isMatches ? 'matches' : 'tables';
+
+  // Wait until the user pauses: typing, dragging a slider and picking a
+  // colour all fire many events for one change
+  var PREVIEW_DELAY = 400;
+  var TOURNAMENT_DELAY = 500;
+
+  var previewTimer = null;
+  var previewRequest = null;    // AbortController of the running request
+  var shownValues = null;       // form values of the preview on screen (or on its way)
+  var formTouched = false;
+
+  var tournamentTimer = null;
+  var tournamentRequest = 0;    // number of the latest lookup, older answers are ignored
+  var tournamentPending = false; // the ID changed and is not checked yet
+  var tournamentMissing = false; // the service does not know the ID
+
+  // The user's own choice. It survives an ID that lacks the group or team,
+  // for example while an ID is being typed.
+  var chosen = { group: '', participant: '-1' };
 
   function fieldValue(id) {
-    var $field = $('#' + id);
-    return $field.length ? ($field.val() || '') : '';
+    return $('#' + id).val() || '';
   }
 
-  // Same integer rounding as PHP (MTRN_Options::combine_color_opacity)
-  function opacityToHex(percent) {
-    var p = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
-    var hex = Math.floor((p * 255 + 50) / 100).toString(16);
-    return hex.length === 1 ? '0' + hex : hex;
+  function tournamentId() {
+    return fieldValue('mtrn_tournament_id').trim();
   }
 
-  function conditionalOptions() {
-    return options.filter(function(option) {
-      return !!option.condition;
-    });
+  function errorMessage(error) {
+    // Our own REST errors carry a translated message
+    return error && /^mtrn_/.test(error.code || '') && error.message ? error.message : i18n.unreachable;
   }
 
-  function rowsFor(condition) {
-    return conditionalOptions().filter(function(option) {
-      return option.condition === condition;
-    }).map(function(option) {
-      return $('#' + option.field + '_row');
-    });
-  }
+  /* ---------------------------------------------------------------- Preview */
 
-  function hideConditionalRows() {
-    conditionalOptions().forEach(function(option) {
-      $('#' + option.field + '_row').hide();
-    });
-  }
+  function formValues() {
+    var values = {};
 
-  // A tournament option "applies" when it is true (showCourts, ...) or a list (finalMatches)
-  function conditionMet(value) {
-    return value === true || (value !== null && typeof value === 'object');
-  }
-
-  function checkConditionalFields(tournamentId) {
-    var conditional = conditionalOptions();
-    if (!conditional.length) {
-      return;
-    }
-    if (!tournamentId) {
-      hideConditionalRows();
-      return;
-    }
-
-    var language = fieldValue('mtrn_language') || 'en';
-    var conditions = [];
-    conditional.forEach(function(option) {
-      if (conditions.indexOf(option.condition) === -1) {
-        conditions.push(option.condition);
+    options.forEach(function(option) {
+      if (option.kind === 'size') {
+        return; // reported by the embed itself
+      }
+      if (option.kind === 'flag' || option.kind === 'wrap') {
+        values[option.key] = $('#' + option.field).is(':checked') ? '1' : '0';
+      } else {
+        values[option.key] = fieldValue(option.field);
+      }
+      if (option.opacityField) {
+        values[option.opacityKey] = fieldValue(option.opacityField);
       }
     });
 
-    conditions.forEach(function(condition) {
-      var toggle = function(show) {
-        rowsFor(condition).forEach(function($row) {
-          if (show) {
-            $row.show();
-          } else {
-            $row.hide();
-          }
-        });
-      };
+    return values;
+  }
 
-      $.ajax({
-        url: ajaxurl,
-        type: 'POST',
-        data: {
-          action: config.checkOptionAction,
-          tournament_id: tournamentId,
-          language: language,
-          option_name: condition,
-          nonce: config.checkOptionNonce || ''
-        },
-        success: function(response) {
-          toggle(!!(response.success && response.data && conditionMet(response.data.value)));
-        },
-        error: function() {
-          toggle(false);
-        }
-      });
-    });
+  function showPreviewMessage(title, text) {
+    $('#mtrn-preview').empty().append(
+      $('<div class="mtrn-empty-preview"></div>').append(title ? $('<strong></strong>').text(title) : null, document.createTextNode(text))
+    );
   }
 
   function updatePreview() {
-    var data = {
-      post_id: config.postId || 0,
-      action: config.previewAction,
-      nonce: config.previewNonce || ''
-    };
+    clearTimeout(previewTimer);
 
+    if (typeof window.updateShortcode === 'function') {
+      window.updateShortcode();
+    }
+    if (tournamentPending || tournamentMissing) {
+      return;
+    }
+
+    var values = formValues();
+    var fingerprint = JSON.stringify(values);
+    if (fingerprint === shownValues) {
+      return;
+    }
+    if (previewRequest) {
+      previewRequest.abort();
+    }
+
+    var request = new AbortController();
+    previewRequest = request;
+    shownValues = fingerprint;
+
+    wp.apiFetch({
+      path: config.previewPath,
+      method: 'POST',
+      data: { values: values },
+      signal: request.signal
+    }).then(function(response) {
+      if (request === previewRequest) {
+        $('#mtrn-preview').html(response.html);
+      }
+    }, function() {
+      if (request === previewRequest) {
+        shownValues = null; // the next change tries again
+        showPreviewMessage('', i18n.previewFailed);
+      }
+    });
+  }
+
+  function schedulePreview() {
+    formTouched = true;
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(updatePreview, PREVIEW_DELAY);
+  }
+
+  /* ------------------------------------------------------------- Tournament */
+
+  function showStatus(kind, text) {
+    $('#mtrn_tournament_id_status')
+      .removeClass('is-loading is-found is-error')
+      .addClass(kind ? 'is-' + kind : '')
+      .text(text || '');
+    $('#mtrn_tournament_id').attr('aria-invalid', kind === 'error' && tournamentMissing ? 'true' : null);
+  }
+
+  function showRow(id, visible) {
+    $('#' + id).toggleClass('mtrn-field-hidden', !visible);
+  }
+
+  function showConditionalRows(features) {
     options.forEach(function(option) {
-      var $field = $('#' + option.field);
-
-      switch (option.kind) {
-        case 'source':
-          data.tournament_id = fieldValue(option.field);
-          break;
-        case 'language':
-          data.language = fieldValue(option.field);
-          break;
-        case 'group':
-        case 'participant':
-        case 'match_number':
-          data[option.key] = fieldValue(option.field);
-          break;
-        case 'flag':
-          // Conditional flags only count while their row is shown
-          data[option.key] = ($field.length && (!option.condition || $field.is(':visible')) && $field.is(':checked')) ? '1' : '0';
-          break;
-        case 'wrap':
-          data[option.key] = $field.is(':checked') ? '1' : '0';
-          break;
-        case 'style':
-          data[option.key] = option.color ? fieldValue(option.field).replace('#', '') : fieldValue(option.field);
-          break;
-        case 'color_opacity':
-          data[option.key] = fieldValue(option.field).replace('#', '') + opacityToHex(fieldValue(option.opacityField));
-          break;
-      }
-    });
-
-    $.post(ajaxurl, data, function(response) {
-      if (response.success) {
-        $('#mtrn-preview').html(response.data);
+      if (option.condition) {
+        showRow(option.field + '_row', !!features[option.condition]);
       }
     });
   }
 
-  function loadLists(tournamentId, loadOptions) {
-    MTRNAdminUtils.loadTournamentGroups(tournamentId, $.extend({}, loadOptions || {}, { context: listContext }));
+  // Returns false when the wanted value is not in the list any more
+  function fillSelect(id, items, wanted) {
+    var $select = $('#' + id).empty();
+    items.forEach(function(item) {
+      $select.append($('<option></option>').val(item[0]).text(item[1]));
+    });
+
+    var found = items.some(function(item) {
+      return item[0] === wanted;
+    });
+    $select.val(found ? wanted : items[0][0]);
+    return found || wanted === '';
+  }
+
+  function fillGroups(tournament) {
+    var items = [];
+
     if (isMatches) {
-      MTRNAdminUtils.loadTournamentTeams(tournamentId, $.extend({}, loadOptions || {}));
+      items.push(['', i18n.allMatches]);
+    } else if (!tournament.groups.length) {
+      items.push(['', i18n.default]);
     }
-    checkConditionalFields(tournamentId);
+    tournament.groups.forEach(function(name, index) {
+      items.push([String(index + 1), i18n.group.replace('%s', name)]);
+    });
+    if (tournament.hasFinalRound) {
+      items.push(['90', i18n.finalRound]);
+    }
+
+    return fillSelect('mtrn_group', items, chosen.group);
   }
 
-  $(document).ready(function() {
-    MTRNAdminUtils.initColorPickers(updatePreview);
-    MTRNAdminUtils.initOpacitySliders(updatePreview);
-    MTRNAdminUtils.initFormFieldListeners('mtrn_', updatePreview);
+  function fillParticipants(tournament) {
+    if (!isMatches) {
+      return true;
+    }
+    return fillSelect('mtrn_participant', [['-1', i18n.all]].concat(tournament.participants.map(function(team) {
+      return [team.displayId, team.name];
+    })), chosen.participant);
+  }
 
-    MTRNAdminUtils.initTournamentIdField('#mtrn_tournament_id', updatePreview, function(tournamentId) {
-      loadLists(tournamentId);
-    });
+  function setBusy(busy, $button) {
+    $('.mtrn-refresh-button').prop('disabled', busy);
+    $('.mtrn-refresh-button .dashicons').removeClass('dashicons-update-alt-rotating');
+    if (busy && $button) {
+      $button.find('.dashicons').addClass('dashicons-update-alt-rotating');
+    }
+  }
 
-    MTRNAdminUtils.initGroupRefreshButton('#mtrn_refresh_groups', '#mtrn_tournament_id', function(tournamentId, loadOptions) {
-      MTRNAdminUtils.loadTournamentGroups(tournamentId, $.extend({}, loadOptions || {}, { context: listContext }));
-    });
+  function showTemporaryMessage(type, message, $row) {
+    $('.mtrn-temporary-message-row').remove();
 
-    if (isMatches) {
-      MTRNAdminUtils.initParticipantRefreshButton('#mtrn_refresh_participants', '#mtrn_tournament_id', function(tournamentId, loadOptions) {
-        MTRNAdminUtils.loadTournamentTeams(tournamentId, loadOptions);
+    var $message = $('<div class="notice mtrn-temporary-message"></div>').addClass('notice-' + type).append($('<p></p>').text(message));
+    var $messageRow = $('<tr class="mtrn-temporary-message-row"><td colspan="2"></td></tr>');
+    $messageRow.find('td').append($message);
+    $row.after($messageRow);
+
+    setTimeout(function() {
+      $message.fadeOut(function() {
+        $messageRow.remove();
       });
+    }, 3000);
+  }
+
+  /**
+   * Look the tournament up and adapt the form to it.
+   *
+   * @param {jQuery} [$refreshButton] The refresh button that was clicked; skips the server's cache.
+   */
+  function loadTournament($refreshButton) {
+    var id = tournamentId();
+    var request = ++tournamentRequest;
+    var firstLoad = !tournamentPending && !$refreshButton;
+
+    clearTimeout(tournamentTimer);
+
+    if (!id) {
+      tournamentPending = false;
+      tournamentMissing = false;
+      setBusy(false);
+      showStatus('');
+      showRow('mtrn_group_field_row', false);
+      showConditionalRows({});
+      fillParticipants({ participants: [] });
+      updatePreview();
+      return;
     }
 
-    var initialTournamentId = fieldValue('mtrn_tournament_id');
-    if (initialTournamentId) {
-      loadLists(initialTournamentId, { preserveSelection: false });
-    } else {
-      hideConditionalRows();
+    setBusy(true, $refreshButton);
+    showStatus('loading', i18n.loading);
+
+    var query = { id: id, language: fieldValue('mtrn_language') || 'en' };
+    if ($refreshButton) {
+      query.refresh = 1;
     }
 
-    // Rows can be shown or hidden after load; delegate so their checkboxes still update the preview
-    $(document).on('change', 'input[type="checkbox"][id^="mtrn_"]', function() {
+    wp.apiFetch({ path: wp.url.addQueryArgs(config.tournamentPath, query) }).then(function(tournament) {
+      if (request !== tournamentRequest) {
+        return;
+      }
+      tournamentPending = false;
+      tournamentMissing = false;
+      setBusy(false);
+      showStatus('found', tournament.name);
+      showRow('mtrn_group_field_row', true);
+      showConditionalRows(tournament.features);
+
+      var groupKept = fillGroups(tournament);
+      var participantKept = fillParticipants(tournament);
+
+      if ($refreshButton) {
+        reportRefresh($refreshButton, tournament);
+      }
+      if (firstLoad && !formTouched && groupKept && participantKept) {
+        // The page already shows the preview for the saved settings
+        shownValues = JSON.stringify(formValues());
+      }
+      updatePreview();
+    }, function(error) {
+      if (request !== tournamentRequest) {
+        return;
+      }
+      tournamentPending = false;
+      tournamentMissing = !!error && error.code === 'mtrn_tournament_not_found';
+      setBusy(false);
+      showStatus('error', errorMessage(error));
+
+      // Unknown ID: nothing to choose from. Service down: keep the saved choices usable.
+      showRow('mtrn_group_field_row', !tournamentMissing);
+      if (tournamentMissing) {
+        showConditionalRows({});
+        if (previewRequest) {
+          previewRequest.abort();
+          previewRequest = null;
+        }
+        shownValues = null;
+        showPreviewMessage(i18n.notFoundTitle, errorMessage(error));
+      }
+      if ($refreshButton) {
+        showTemporaryMessage('error', errorMessage(error), $refreshButton.closest('tr'));
+      }
       updatePreview();
     });
+  }
+
+  function reportRefresh($button, tournament) {
+    var isGroups = $button.is('#mtrn_refresh_groups');
+    var count = isGroups ? tournament.groups.length + (tournament.hasFinalRound ? 1 : 0) : tournament.participants.length;
+    var message = isGroups
+      ? (count ? i18n.groupsRefreshed : i18n.noGroupsFound)
+      : (count ? i18n.participantsRefreshed : i18n.noParticipantsFound);
+
+    showTemporaryMessage(count ? 'success' : 'info', message, $button.closest('tr'));
+  }
+
+  /* ------------------------------------------------------------------ Setup */
+
+  $(function() {
+    chosen.group = fieldValue('mtrn_group');
+    chosen.participant = fieldValue('mtrn_participant') || '-1';
+    shownValues = JSON.stringify(formValues());
+
+    $('.mtrn-color-picker').wpColorPicker({
+      change: schedulePreview,
+      clear: schedulePreview
+    });
+
+    $('input[type="range"][id^="mtrn_"]').on('input', function() {
+      $('#' + this.id + '_value').text(this.value + '%');
+    });
+
+    $('#mtrn_group, #mtrn_participant').on('change', function() {
+      chosen[this.id === 'mtrn_group' ? 'group' : 'participant'] = this.value;
+    });
+
+    $('#mtrn_tournament_id').on('input', function() {
+      // The preview follows once the new ID is checked
+      tournamentPending = true;
+      clearTimeout(tournamentTimer);
+      tournamentTimer = setTimeout(function() {
+        loadTournament();
+      }, TOURNAMENT_DELAY);
+    });
+
+    // A browser fires both events for one change; the second is a no-op
+    $('input[id^="mtrn_"], select[id^="mtrn_"]').on('input change', schedulePreview);
+
+    $('.mtrn-refresh-button').on('click', function() {
+      if (tournamentId()) {
+        loadTournament($(this));
+      }
+    });
+
+    if (tournamentId()) {
+      loadTournament();
+    }
   });
 
-})(jQuery);
+})(jQuery, window.wp);

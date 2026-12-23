@@ -2,11 +2,13 @@
 /**
  * Gutenberg blocks: tournament table and match list.
  *
- * Each block stores the ID of a saved table / match list post; everything else
- * comes from that post's settings.
+ * A block shows either a saved table / match list post, with all settings of
+ * that post, or a tournament entered directly by its ID, with the default
+ * styling.
  *
  * @package MeinTurnierplan
  * @since   1.4.0
+ * @version 1.5.0
  */
 
 // Prevent direct access
@@ -15,7 +17,7 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Block registration, rendering and the editor's post list endpoint
+ * Block registration and rendering
  */
 class MTRN_Blocks {
 
@@ -28,44 +30,21 @@ class MTRN_Blocks {
     $this->renderer = $renderer;
 
     add_action('init', array($this, 'register_blocks'));
-
-    foreach (MTRN_Options::types() as $type => $config) {
-      add_action('wp_ajax_' . $config['ajax']['list'], function () use ($type) {
-        $this->list_posts_ajax($type);
-      });
-    }
+    add_action('enqueue_block_editor_assets', array($this, 'localize_editor_script'));
   }
 
   /**
-   * Register both blocks with their editor scripts
+   * Register both blocks with their editor script
    */
   public function register_blocks() {
-    if (!function_exists('register_block_type')) {
-      return;
-    }
-
-    $localized = array();
-    foreach (MTRN_Options::types() as $type => $config) {
-      $localized[$type] = array(
-        'name'        => $config['block'],
-        'title'       => $config['block_title'],
-        'description' => $config['block_description'],
-        'selectLabel' => $config['block_select_label'],
-        'ajaxUrl'     => admin_url('admin-ajax.php'),
-        'action'      => $config['ajax']['list'],
-        'nonce'       => wp_create_nonce($config['block_nonce'])
-      );
-    }
-
     // Both block.json files name this handle as their editorScript
     wp_register_script(
       self::EDITOR_SCRIPT,
       MTRN_PLUGIN_URL . 'assets/js/blocks.js',
-      array('wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor'),
+      array('wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor', 'wp-api-fetch', 'wp-url', 'wp-server-side-render'),
       MTRN_PLUGIN_VERSION,
       true
     );
-    wp_localize_script(self::EDITOR_SCRIPT, 'mtrnBlocks', $localized);
 
     foreach (MTRN_Options::types() as $type => $config) {
       register_block_type(MTRN_PLUGIN_PATH . $config['block_json'], array(
@@ -77,45 +56,79 @@ class MTRN_Blocks {
   }
 
   /**
-   * Render a block on the frontend
+   * Hand the editor script its texts, REST paths and language list
+   */
+  public function localize_editor_script() {
+    $namespace = '/' . MTRN_Rest_Controller::REST_NAMESPACE;
+
+    $types = array();
+    foreach (MTRN_Options::types() as $type => $config) {
+      $types[$type] = array(
+        'name'        => $config['block'],
+        'title'       => $config['block_title'],
+        'description' => $config['block_description'],
+        'selectLabel' => $config['block_select_label'],
+        'selectEmpty' => $config['select_label'],
+        'groupEmpty'  => $type === 'matches' ? __('All Matches', 'meinturnierplan') : __('Default', 'meinturnierplan'),
+        'directHelp'  => $config['block_direct_help'],
+        'postsPath'   => $namespace . '/posts/' . $type
+      );
+    }
+
+    $languages = array();
+    foreach (MTRN_Admin_Utilities::get_language_options() as $code => $label) {
+      $languages[] = array('value' => $code, 'label' => $label);
+    }
+
+    wp_localize_script(self::EDITOR_SCRIPT, 'mtrnBlocks', array(
+      'types'           => $types,
+      'tournamentPath'  => $namespace . '/tournament',
+      'languages'       => $languages,
+      'defaultLanguage' => MTRN_Admin_Utilities::get_default_language(),
+      'i18n'            => array(
+        'source'       => __('Source', 'meinturnierplan'),
+        'enterId'      => __('Or enter a Tournament ID:', 'meinturnierplan'),
+        'show'         => __('Show tournament', 'meinturnierplan'),
+        'language'     => __('Language', 'meinturnierplan'),
+        'group'        => __('Group', 'meinturnierplan'),
+        /* translators: %s is the group display name */
+        'groupName'    => __('Group %s', 'meinturnierplan'),
+        'finalRound'   => __('Final Round', 'meinturnierplan'),
+        'loading'      => __('Loading tournament data...', 'meinturnierplan'),
+        'unreachable'  => __('The tournament service could not be reached. Please try again later.', 'meinturnierplan'),
+        'listFailed'   => __('The list could not be loaded. Please reload the page.', 'meinturnierplan'),
+      )
+    ));
+  }
+
+  /**
+   * Render a block on the frontend and in the editor preview
    *
    * @param string $type       'table' or 'matches'.
-   * @param array  $attributes Block attributes; 'tableId' is the saved post.
+   * @param array  $attributes Block attributes. 'tableId' is a saved post and
+   *                           wins; otherwise 'tournamentId' with 'language'
+   *                           and 'group' is shown directly.
    * @return string HTML
    */
   public function render_block($type, $attributes) {
     $post_id = isset($attributes['tableId']) ? (int) $attributes['tableId'] : 0;
-
-    if ($post_id <= 0) {
-      return '<div class="mtrn-block-placeholder">' . MTRN_Options::type($type)['select_placeholder'] . '</div>';
+    if ($post_id > 0) {
+      return $this->renderer->render($type, $post_id, array());
     }
 
-    return $this->renderer->render($type, $post_id, array());
+    $tournament_id = self::text_attribute($attributes, 'tournamentId');
+    if ($tournament_id !== '') {
+      return $this->renderer->render($type, 0, array(
+        'id'    => $tournament_id,
+        'lang'  => self::text_attribute($attributes, 'language'),
+        'group' => self::text_attribute($attributes, 'group')
+      ));
+    }
+
+    return '<div class="mtrn-block-placeholder">' . MTRN_Options::type($type)['select_placeholder'] . '</div>';
   }
 
-  /**
-   * AJAX: the published posts of a type, for the block's select control
-   */
-  public function list_posts_ajax($type) {
-    $config = MTRN_Options::type($type);
-
-    if (!isset($_POST['nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'])), $config['block_nonce'])) {
-      wp_die(esc_html__('Security check failed', 'meinturnierplan'));
-    }
-
-    $posts = get_posts(array(
-      'post_type' => $config['post_type'],
-      'post_status' => 'publish',
-      'posts_per_page' => -1,
-      'orderby' => 'title',
-      'order' => 'ASC'
-    ));
-
-    $options = array(array('value' => '', 'label' => $config['select_label']));
-    foreach ($posts as $post) {
-      $options[] = array('value' => $post->ID, 'label' => $post->post_title);
-    }
-
-    wp_send_json_success($options);
+  private static function text_attribute($attributes, $name) {
+    return isset($attributes[$name]) && is_scalar($attributes[$name]) ? sanitize_text_field((string) $attributes[$name]) : '';
   }
 }

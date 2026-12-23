@@ -2,11 +2,11 @@
   "$schema": "https://schemas.wp.org/trunk/block.json",
   "apiVersion": 3,
   "name": "meinturnierplan/matches-table",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "title": "Matches",
   "category": "widgets",
   "icon": "list-view",
-  "description": "Display matches from your custom post types.",
+  "description": "Display a saved match list or the matches of any tournament by its ID.",
   "supports": {
     "html": false,
     "align": [
@@ -27,7 +27,22 @@
     "tableName": {
       "type": "string",
       "default": ""
+    },
+    "tournamentId": {
+      "type": "string",
+      "default": "",
+      "role": "content"
+    },
+    "language": {
+      "type": "string",
+      "default": ""
+    },
+    "group": {
+      "type": "string",
+      "default": ""
     }
   },
-  "editorScript": "mtrn-blocks"
+  "editorScript": "mtrn-blocks",
+  "script": "mtrn-frontend-scripts",
+  "style": "mtrn-frontend-styles"
 }

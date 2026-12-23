@@ -4,7 +4,7 @@
  *
  * @package MeinTurnierplan
  * @since   1.0.0
- * @version 1.4.0
+ * @version 1.5.0
  */
 
 // Prevent direct access
@@ -116,31 +116,45 @@ class MTRN_Admin_Utilities {
   }
 
   /**
-   * Render a conditional checkbox field that shows/hides based on tournament JSON data
+   * Render the Tournament ID field, with a status line under it where the
+   * admin script reports the tournament's name or a problem with the ID
+   *
+   * @param string $field_name The field name/ID
+   * @param string $label The field label
+   * @param string $value The field value
+   * @param string $description Optional. Field description text
+   */
+  public static function render_tournament_id_field($field_name, $label, $value, $description = '') {
+    echo '<tr>';
+    echo '<th scope="row"><label for="' . esc_attr($field_name) . '">' . esc_html($label) . '</label></th>';
+    echo '<td>';
+    echo '<input type="text" id="' . esc_attr($field_name) . '" name="' . esc_attr($field_name) . '" value="' . esc_attr($value) . '" class="regular-text" aria-describedby="' . esc_attr($field_name) . '_status" />';
+    echo '<p id="' . esc_attr($field_name) . '_status" class="mtrn-tournament-status" role="status"></p>';
+    if ($description) {
+      echo '<p class="description">' . esc_html($description) . '</p>';
+    }
+    echo '</td>';
+    echo '</tr>';
+  }
+
+  /**
+   * Render a checkbox field that only applies to some tournaments
+   *
+   * The admin script shows or hides the row once the tournament is known.
+   * Until then only a ticked option is visible, so it can always be unticked.
    *
    * @param string $field_name The field name/ID
    * @param string $label The field label
    * @param mixed $value The field value (1 for checked, 0 for unchecked)
    * @param string $description Optional. Field description text
-   * @param string $tournament_id The tournament ID to check
-   * @param string $json_field The JSON field to check (e.g., 'showCourts')
    */
-  public static function render_conditional_checkbox_field($field_name, $label, $value, $description, $tournament_id, $json_field, $language = 'en') {
-    $field_row_id = $field_name . '_row';
-    $show_field = false;
-
-    // Check if the JSON field is true
-    if (!empty($tournament_id)) {
-      $json_value = self::fetch_tournament_option($tournament_id, $json_field, $language);
-      $show_field = ($json_value === true);
-    }
-
+  public static function render_conditional_checkbox_field($field_name, $label, $value, $description = '') {
     $row_classes = 'mtrn-conditional-field';
-    if (!$show_field) {
+    if ((string) $value !== '1') {
       $row_classes .= ' mtrn-field-hidden';
     }
 
-    echo '<tr id="' . esc_attr($field_row_id) . '" class="' . esc_attr($row_classes) . '" data-condition-field="' . esc_attr($json_field) . '" data-tournament-id="' . esc_attr($tournament_id) . '" data-show-field="' . esc_attr($show_field ? '1' : '0') . '">';
+    echo '<tr id="' . esc_attr($field_name . '_row') . '" class="' . esc_attr($row_classes) . '">';
     echo '<th scope="row"><label for="' . esc_attr($field_name) . '">' . esc_html($label) . '</label></th>';
     echo '<td>';
     echo '<input type="checkbox" id="' . esc_attr($field_name) . '" name="' . esc_attr($field_name) . '" value="1"' . checked(1, $value, false) . ' />';
@@ -330,275 +344,6 @@ class MTRN_Admin_Utilities {
   }
 
   /**
-   * Fetch tournament groups from external API
-   *
-   * @param string $tournament_id The tournament ID
-   * @param bool $force_refresh Whether to force refresh the cache
-   * @return array Array containing groups and hasFinalRound data
-   */
-  public static function fetch_tournament_groups($tournament_id, $force_refresh = false, $language = 'en') {
-    if (empty($tournament_id)) {
-      return array('groups' => array(), 'hasFinalRound' => false);
-    }
-
-    $language = sanitize_text_field((string) $language);
-
-    $cache_key = 'mtrn_groups_' . $language . '_' . $tournament_id;
-    $cache_expiry = 15 * MINUTE_IN_SECONDS; // Cache for 15 minutes
-
-    // Try to get cached data first (unless force refresh is requested)
-    if (!$force_refresh) {
-      $cached_data = get_transient($cache_key);
-      if ($cached_data !== false) {
-        // Handle backwards compatibility - if cached data is old format (just array of groups)
-        if (is_array($cached_data) && !isset($cached_data['groups'])) {
-          // Old format - convert to new format
-          return array(
-            'groups' => $cached_data,
-            'hasFinalRound' => false
-          );
-        }
-        return $cached_data;
-      }
-    } else {
-      // Force refresh - clear the cache first
-      delete_transient($cache_key);
-    }
-
-    // Use WordPress HTTP API to fetch the JSON
-    $url = self::build_tournament_json_url($tournament_id, $language);
-    $response = wp_remote_get($url, array(
-      'timeout' => 10,
-      'sslverify' => true
-    ));
-
-    // Check for transport errors and non-200 responses (e.g. "tournament not found")
-    if (is_wp_error($response) || (int) wp_remote_retrieve_response_code($response) !== 200) {
-      // Return cached data if available, even if expired
-      $cached_data = get_transient($cache_key);
-      if ($cached_data !== false) {
-        // Handle backwards compatibility
-        if (is_array($cached_data) && !isset($cached_data['groups'])) {
-          return array(
-            'groups' => $cached_data,
-            'hasFinalRound' => false
-          );
-        }
-        return $cached_data;
-      }
-      return array('groups' => array(), 'hasFinalRound' => false);
-    }
-
-    $body = wp_remote_retrieve_body($response);
-    $data = json_decode($body, true);
-
-    $groups = array();
-    $has_final_round = false;
-
-    // Check if groups exist and are not empty
-    if (isset($data['groups']) && is_array($data['groups']) && !empty($data['groups'])) {
-      $groups = $data['groups'];
-    }
-
-    // Determine whether the tournament has a final round (schema v5).
-    //
-    // finalMatches is the most reliable signal: it is present in winner/loser
-    // mode and in every other final-phase mode, regardless of the hideRanks
-    // setting. finalRankTable / finalRankTables are only emitted when
-    // hideRanks == "none", so they are checked as a fallback for older data.
-    if (isset($data['finalMatches']) && is_array($data['finalMatches']) && count($data['finalMatches']) > 0) {
-      $has_final_round = true;
-    } elseif (isset($data['finalRankTables']) && is_array($data['finalRankTables']) && count($data['finalRankTables']) > 0) {
-      // Winner/loser mode (Modus 6) emits a finalRankTables array of tables.
-      $has_final_round = true;
-    } elseif (isset($data['finalRankTable']) && is_array($data['finalRankTable']) && count($data['finalRankTable']) > 0) {
-      // Verify it contains valid ranking objects with rank and participant.
-      $first_entry = $data['finalRankTable'][0];
-      if (is_array($first_entry) && isset($first_entry['rank']) && isset($first_entry['participant'])) {
-        $has_final_round = true;
-      }
-    }
-
-    // Cache the result (even if empty)
-    $result = array(
-      'groups' => $groups,
-      'hasFinalRound' => $has_final_round
-    );
-    set_transient($cache_key, $result, $cache_expiry);
-
-    return $result;
-  }
-
-  /**
-   * Fetch tournament teams from external API
-   *
-   * @param string $tournament_id The tournament ID
-   * @param bool $force_refresh Whether to force refresh the cache
-   * @return array Array of teams
-   */
-  public static function fetch_tournament_teams($tournament_id, $force_refresh = false, $language = 'en') {
-    if (empty($tournament_id)) {
-      return array();
-    }
-
-    $language = sanitize_text_field((string) $language);
-
-    $cache_key = 'mtrn_teams_' . $language . '_' . $tournament_id;
-    $cache_expiry = 15 * MINUTE_IN_SECONDS; // Cache for 15 minutes
-
-    // Try to get cached data first (unless force refresh is requested)
-    if (!$force_refresh) {
-      $cached_data = get_transient($cache_key);
-      if ($cached_data !== false) {
-        return $cached_data;
-      }
-    } else {
-      // Force refresh - clear the cache first
-      delete_transient($cache_key);
-    }
-
-    // Use WordPress HTTP API to fetch the JSON
-    $url = self::build_tournament_json_url($tournament_id, $language);
-    $response = wp_remote_get($url, array(
-      'timeout' => 10,
-      'sslverify' => true
-    ));
-
-    // Check for transport errors and non-200 responses (e.g. "tournament not found")
-    if (is_wp_error($response) || (int) wp_remote_retrieve_response_code($response) !== 200) {
-      // Return cached data if available, even if expired
-      $cached_data = get_transient($cache_key);
-      if ($cached_data !== false) {
-        return $cached_data;
-      }
-      return array();
-    }
-
-    $body = wp_remote_retrieve_body($response);
-    $data = json_decode($body, true);
-
-    $teams = array();
-
-    // participants is a keyed object {id: {id, name, displayId, ...}} in schema v5
-    if (isset($data['participants']) && is_array($data['participants']) && !empty($data['participants'])) {
-      $teams = array_values($data['participants']);
-    }
-
-    // Cache the result (even if empty)
-    set_transient($cache_key, $teams, $cache_expiry);
-
-    return $teams;
-  }
-
-  /**
-   * Fetch tournament data to check for specific options like showCourts
-   *
-   * @param string $tournament_id The tournament ID
-   * @param string $option_name The option to check (e.g., 'showCourts')
-   * @return mixed The value of the option or null if not found
-   */
-  public static function fetch_tournament_option($tournament_id, $option_name, $language = 'en') {
-    if (empty($tournament_id) || empty($option_name)) {
-      return null;
-    }
-
-    $language = sanitize_text_field((string) $language);
-
-    $cache_key = 'mtrn_data_' . $language . '_' . $tournament_id;
-    $cache_expiry = 15 * MINUTE_IN_SECONDS; // Cache for 15 minutes
-
-    // Try to get cached data first
-    $cached_data = get_transient($cache_key);
-    if ($cached_data === false) {
-      // Use WordPress HTTP API to fetch the JSON
-      $url = self::build_tournament_json_url($tournament_id, $language);
-      $response = wp_remote_get($url, array(
-        'timeout' => 10,
-        'sslverify' => true
-      ));
-
-      // Check for transport errors and non-200 responses (e.g. "tournament not found")
-      if (is_wp_error($response) || (int) wp_remote_retrieve_response_code($response) !== 200) {
-        return null;
-      }
-
-      $body = wp_remote_retrieve_body($response);
-      $cached_data = json_decode($body, true);
-
-      // Cache the result
-      if ($cached_data) {
-        set_transient($cache_key, $cached_data, $cache_expiry);
-      }
-    }
-
-    // Return the specific option value if it exists
-    if (is_array($cached_data) && isset($cached_data[$option_name])) {
-      return $cached_data[$option_name];
-    }
-
-    return null;
-  }
-
-  /**
-   * Render JavaScript utilities for admin forms
-   *
-   * This enqueues the admin utilities JavaScript file and localizes configuration data.
-   *
-   * @param array $config Optional configuration array with keys:
-   *   - 'nonce_action': The nonce action name for AJAX calls (default: 'mtrn_preview_nonce')
-   *   - 'ajax_actions': Array of AJAX action names (default: ['mtrn_get_groups', 'mtrn_refresh_groups'])
-   *   - 'ajax_actions_teams': Array of AJAX action names for teams (default: ['mtrn_get_teams', 'mtrn_refresh_teams'])
-   *   - 'field_prefix': Prefix for field IDs (default: 'mtrn_')
-   */
-  public static function render_admin_javascript_utilities($config = array()) {
-    $defaults = array(
-      'nonce_action' => 'mtrn_preview_nonce',
-      'ajax_actions' => array(MTRN_Options::type('table')['ajax']['groups'], MTRN_Options::type('table')['ajax']['refresh_groups']),
-      'ajax_actions_teams' => array(MTRN_Options::type('matches')['ajax']['teams'], MTRN_Options::type('matches')['ajax']['refresh_teams']),
-      'field_prefix' => 'mtrn_'
-    );
-    $config = array_merge($defaults, $config);
-
-    // Enqueue the admin utilities script
-    wp_enqueue_script(
-      'mtrn-admin-utilities',
-      plugins_url('assets/js/admin-utilities.js', dirname(__FILE__)),
-      array('jquery', 'wp-color-picker'),
-      MTRN_PLUGIN_VERSION,
-      true
-    );
-
-    // Localize script with configuration and i18n strings
-    wp_localize_script('mtrn-admin-utilities', 'mtrnAdminUtilsConfig', array(
-      'fieldPrefix' => $config['field_prefix'],
-      'ajaxActions' => $config['ajax_actions'],
-      'ajaxActionsTeams' => $config['ajax_actions_teams'],
-      'nonce' => wp_create_nonce($config['nonce_action']),
-      'i18n' => array(
-        'noGroupsAvailable' => __('No groups available', 'meinturnierplan'),
-        'refreshingGroups' => __('Refreshing groups...', 'meinturnierplan'),
-        'loadingGroups' => __('Loading groups...', 'meinturnierplan'),
-        'allMatches' => __('All Matches', 'meinturnierplan'),
-        'finalRound' => __('Final Round', 'meinturnierplan'),
-        'groupsRefreshed' => __('Groups refreshed successfully!', 'meinturnierplan'),
-        'default' => __('Default', 'meinturnierplan'),
-        'group' => __('Group', 'meinturnierplan'),
-        'saved' => __('(saved)', 'meinturnierplan'),
-        'noGroupsFound' => __('No groups found for this tournament.', 'meinturnierplan'),
-        'finalRoundSaved' => __('Final Round (saved)', 'meinturnierplan'),
-        'errorRefreshing' => __('Error refreshing groups. Please try again.', 'meinturnierplan'),
-        'all' => __('All', 'meinturnierplan'),
-        'refreshingParticipants' => __('Refreshing participants...', 'meinturnierplan'),
-        'loadingParticipants' => __('Loading participants...', 'meinturnierplan'),
-        'participantsRefreshed' => __('Participants refreshed successfully!', 'meinturnierplan'),
-        'team' => __('Team', 'meinturnierplan'),
-        'noParticipantsFound' => __('No participants found for this tournament.', 'meinturnierplan'),
-        'errorRefreshingParticipants' => __('Error refreshing participants. Please try again.', 'meinturnierplan'),
-      )
-    ));
-  }
-
-  /**
    * Render shortcode generator interface
    *
    * This creates a reusable shortcode generator UI with copy functionality,
@@ -677,182 +422,93 @@ class MTRN_Admin_Utilities {
   }
 
   /**
-   * Render conditional group field for tournament selection
+   * Render the group field
+   *
+   * Prints only the saved choice; the admin script fills in the tournament's
+   * groups, so the page never waits for the service.
    *
    * @param array $meta_values Array containing tournament_id and group values
    * @param string $field_prefix Optional. Prefix for field names. Default 'mtrn_'.
    * @param string $context Optional. Context: 'matches' or 'tables'. Default 'tables'. Only 'matches' shows "All Matches" option.
    */
   public static function render_conditional_group_field($meta_values, $field_prefix = 'mtrn_', $context = 'tables') {
-    $tournament_id = $meta_values['tournament_id'];
-    $language = isset($meta_values['language']) ? $meta_values['language'] : 'en';
-    $saved_group = $meta_values['group'];
-    $groups = array();
-    $has_final_round = false;
-    $show_all_option = ($context === 'matches'); // Only show "All Matches" for matches context
+    $saved_group = (string) $meta_values['group'];
+    $options = array();
 
-    // Only fetch groups if tournament ID is provided
-    if (!empty($tournament_id)) {
-      $tournament_data = self::fetch_tournament_groups($tournament_id, false, $language);
-      $groups = $tournament_data['groups'];
-      $has_final_round = $tournament_data['hasFinalRound'];
+    if ($context === 'matches') {
+      $options[''] = __('All Matches', 'meinturnierplan');
+    } elseif ($saved_group === '') {
+      $options[''] = __('Default', 'meinturnierplan');
     }
 
-    $group_field_id = $field_prefix . 'group';
-    $refresh_button_id = $field_prefix . 'refresh_groups';
-    $group_field_row_id = $field_prefix . 'group_field_row';
-    $saved_value_field_id = $field_prefix . 'group_saved_value';
-
-    // Always render the field, but populate it based on available groups
-    $row_classes = '';
-    if (empty($tournament_id)) {
-      $row_classes = ' mtrn-field-hidden';
+    if ($saved_group === '90') {
+      $options['90'] = __('Final Round (saved)', 'meinturnierplan');
+    } elseif ($saved_group !== '') {
+      /* translators: %s is the saved group name */
+      $options[$saved_group] = sprintf(__('Group %s (saved)', 'meinturnierplan'), $saved_group);
     }
 
-    echo '<tr id="' . esc_attr($group_field_row_id) . '"' . (!empty($row_classes) ? ' class="' . esc_attr(trim($row_classes)) . '"' : '') . '>';
-    echo '<th scope="row"><label for="' . esc_attr($group_field_id) . '">' . esc_html__('Group', 'meinturnierplan') . '</label></th>';
-    echo '<td>';
-    echo '<div class="mtrn-group-field-wrapper">';
-    echo '<select id="' . esc_attr($group_field_id) . '" name="' . esc_attr($group_field_id) . '" class="regular-text">';
-
-    if (!empty($groups)) {
-      // Add "All Matches" option first as default (only for matches context)
-      if ($show_all_option) {
-        $is_all_selected = empty($saved_group);
-        echo '<option value=""' . selected($is_all_selected, true, false) . '>' . esc_html__('All Matches', 'meinturnierplan') . '</option>';
-      }
-
-      // Populate with actual groups
-      foreach ($groups as $index => $group) {
-        $group_number = $index + 1;
-        $is_selected = false;
-
-        if (!empty($saved_group)) {
-          // Use saved selection
-          $is_selected = ((string) $saved_group === (string) $group_number);
-        } elseif (!$show_all_option && $index === 0) {
-          // Auto-select first group as default for tables (when no "All Matches" option)
-          $is_selected = true;
-        }
-
-        /* translators: %s is the group display name */
-        echo '<option value="' . esc_attr($group_number) . '"' . selected($is_selected, true, false) . '>' . esc_html(sprintf(__('Group %s', 'meinturnierplan'), $group['displayId'])) . '</option>';
-      }
-
-      // Add Final Round option if it exists
-      if ($has_final_round) {
-        $is_final_selected = (!empty($saved_group) && (string) $saved_group === '90');
-        echo '<option value="90"' . selected($is_final_selected, true, false) . '>' . esc_html__('Final Round', 'meinturnierplan') . '</option>';
-      }
-    } elseif (!empty($saved_group) && !empty($tournament_id)) {
-      // Add "All Matches" option first (only for matches context)
-      if ($show_all_option) {
-        echo '<option value="">' . esc_html__('All Matches', 'meinturnierplan') . '</option>';
-      }
-
-      // Show a placeholder for the saved group if groups haven't loaded yet
-      if ((string) $saved_group === '90') {
-        echo '<option value="90" selected>' . esc_html__('Final Round (saved)', 'meinturnierplan') . '</option>';
-      } else {
-        /* translators: %s is the saved group name */
-        echo '<option value="' . esc_attr($saved_group) . '" selected>' . esc_html(sprintf(__('Group %s (saved)', 'meinturnierplan'), $saved_group)) . '</option>';
-      }
-    } else {
-      // For matches: Add "All Matches" option as default
-      // For tables: Show "Default" option
-      if ($show_all_option) {
-        echo '<option value="" selected>' . esc_html__('All Matches', 'meinturnierplan') . '</option>';
-      } else {
-        echo '<option value="">' . esc_html__('Default', 'meinturnierplan') . '</option>';
-      }
-
-      // Check for Final Round only
-      if ($has_final_round) {
-        $is_final_selected = (!empty($saved_group) && (string) $saved_group === '90');
-        echo '<option value="90"' . selected($is_final_selected, true, false) . '>' . esc_html__('Final Round', 'meinturnierplan') . '</option>';
-      }
-    }
-
-    echo '</select>';
-    echo '<button type="button" id="' . esc_attr($refresh_button_id) . '" class="button button-secondary mtrn-refresh-button" aria-label="' . esc_attr__('Refresh Groups', 'meinturnierplan') . '" title="' . esc_attr__('Refresh Groups', 'meinturnierplan') . '">';
-    echo '<span class="dashicons dashicons-update-alt" aria-hidden="true"></span>';
-    echo '<span class="screen-reader-text">' . esc_html__('Refresh Groups', 'meinturnierplan') . '</span>';
-    echo '</button>';
-    echo '</div>';
-
-    // Static description that covers all scenarios
-    echo '<p class="description">' . esc_html__('Select a group to display from this tournament. Click refresh to update groups from server. Please note that some tournaments do not have groups.', 'meinturnierplan') . '</p>';
-
-    // Add hidden field to store the initially saved value for JavaScript
-    echo '<input type="hidden" id="' . esc_attr($saved_value_field_id) . '" value="' . esc_attr($saved_group) . '" />';
-
-    echo '</td>';
-    echo '</tr>';
+    self::render_tournament_select(array(
+      'field_id'     => $field_prefix . 'group',
+      'row_id'       => $field_prefix . 'group_field_row',
+      'refresh_id'   => $field_prefix . 'refresh_groups',
+      'hidden'       => (string) $meta_values['tournament_id'] === '',
+      'label'        => __('Group', 'meinturnierplan'),
+      'options'      => $options,
+      'value'        => $saved_group,
+      'refresh_text' => __('Refresh Groups', 'meinturnierplan'),
+      'description'  => __('Select a group to display from this tournament. Click refresh to update groups from server. Please note that some tournaments do not have groups.', 'meinturnierplan'),
+    ));
   }
 
   /**
-   * Render conditional participant field for tournament selection
+   * Render the participant field. Like the group field it prints only the
+   * saved choice.
    *
    * @param array $meta_values Array containing tournament_id and participant values
    * @param string $field_prefix Optional. Prefix for field names. Default 'mtrn_'.
    */
   public static function render_conditional_participant_field($meta_values, $field_prefix = 'mtrn_') {
-    $tournament_id = $meta_values['tournament_id'];
-    $language = isset($meta_values['language']) ? $meta_values['language'] : 'en';
-    $saved_participant = isset($meta_values['participant']) ? $meta_values['participant'] : '-1';
-    $teams = array();
+    $saved_participant = isset($meta_values['participant']) && (string) $meta_values['participant'] !== '' ? (string) $meta_values['participant'] : '-1';
+    $options = array('-1' => __('All', 'meinturnierplan'));
 
-    // Only fetch teams if tournament ID is provided
-    if (!empty($tournament_id)) {
-      $teams = self::fetch_tournament_teams($tournament_id, false, $language);
+    if ($saved_participant !== '-1') {
+      /* translators: %s is the saved team name */
+      $options[$saved_participant] = sprintf(__('Team %s (saved)', 'meinturnierplan'), $saved_participant);
     }
 
-    $participant_field_id = $field_prefix . 'participant';
-    $refresh_button_id = $field_prefix . 'refresh_participants';
-    $participant_field_row_id = $field_prefix . 'participant_field_row';
-    $saved_value_field_id = $field_prefix . 'participant_saved_value';
+    self::render_tournament_select(array(
+      'field_id'     => $field_prefix . 'participant',
+      'row_id'       => $field_prefix . 'participant_field_row',
+      'refresh_id'   => $field_prefix . 'refresh_participants',
+      'hidden'       => false,
+      'label'        => __('Participant', 'meinturnierplan'),
+      'options'      => $options,
+      'value'        => $saved_participant,
+      'refresh_text' => __('Refresh Participants', 'meinturnierplan'),
+      'description'  => __('Select a participant (team) to filter matches. Select "All" to display matches for all participants. Click refresh to update participants from server.', 'meinturnierplan'),
+    ));
+  }
 
-    // Always render the field (unlike Group, this is always displayed)
-    echo '<tr id="' . esc_attr($participant_field_row_id) . '">';
-    echo '<th scope="row"><label for="' . esc_attr($participant_field_id) . '">' . esc_html__('Participant', 'meinturnierplan') . '</label></th>';
+  /**
+   * A select the admin script fills with tournament data, plus its refresh button
+   */
+  private static function render_tournament_select($args) {
+    echo '<tr id="' . esc_attr($args['row_id']) . '"' . ($args['hidden'] ? ' class="mtrn-field-hidden"' : '') . '>';
+    echo '<th scope="row"><label for="' . esc_attr($args['field_id']) . '">' . esc_html($args['label']) . '</label></th>';
     echo '<td>';
     echo '<div class="mtrn-group-field-wrapper">';
-    echo '<select id="' . esc_attr($participant_field_id) . '" name="' . esc_attr($participant_field_id) . '" class="regular-text">';
-
-    // Add "All" option first as default
-    $is_all_selected = ((string) $saved_participant === '-1');
-    echo '<option value="-1"' . selected($is_all_selected, true, false) . '>' . esc_html__('All', 'meinturnierplan') . '</option>';
-
-    if (!empty($teams)) {
-      // Populate with actual teams
-      foreach ($teams as $team) {
-        $team_id = isset($team['displayId']) ? $team['displayId'] : '';
-        $team_name = isset($team['name']) ? $team['name'] : '';
-
-        if (!empty($team_id) && !empty($team_name)) {
-          $is_selected = ((string) $saved_participant === (string) $team_id);
-          echo '<option value="' . esc_attr($team_id) . '"' . selected($is_selected, true, false) . '>' . esc_html($team_name) . '</option>';
-        }
-      }
-    } elseif (!empty($saved_participant) && (string) $saved_participant !== '-1' && !empty($tournament_id)) {
-      // Show a placeholder for the saved participant if teams haven't loaded yet
-      /* translators: %s is the saved team name */
-      echo '<option value="' . esc_attr($saved_participant) . '" selected>' . esc_html(sprintf(__('Team %s (saved)', 'meinturnierplan'), $saved_participant)) . '</option>';
+    echo '<select id="' . esc_attr($args['field_id']) . '" name="' . esc_attr($args['field_id']) . '" class="regular-text">';
+    foreach ($args['options'] as $value => $label) {
+      echo '<option value="' . esc_attr($value) . '"' . selected((string) $value, $args['value'], false) . '>' . esc_html($label) . '</option>';
     }
-
     echo '</select>';
-    echo '<button type="button" id="' . esc_attr($refresh_button_id) . '" class="button button-secondary mtrn-refresh-button" aria-label="' . esc_attr__('Refresh Participants', 'meinturnierplan') . '" title="' . esc_attr__('Refresh Participants', 'meinturnierplan') . '">';
+    echo '<button type="button" id="' . esc_attr($args['refresh_id']) . '" class="button button-secondary mtrn-refresh-button" aria-label="' . esc_attr($args['refresh_text']) . '" title="' . esc_attr($args['refresh_text']) . '">';
     echo '<span class="dashicons dashicons-update-alt" aria-hidden="true"></span>';
-    echo '<span class="screen-reader-text">' . esc_html__('Refresh Participants', 'meinturnierplan') . '</span>';
+    echo '<span class="screen-reader-text">' . esc_html($args['refresh_text']) . '</span>';
     echo '</button>';
     echo '</div>';
-
-    // Description
-    echo '<p class="description">' . esc_html__('Select a participant (team) to filter matches. Select "All" to display matches for all participants. Click refresh to update participants from server.', 'meinturnierplan') . '</p>';
-
-    // Add hidden field to store the initially saved value for JavaScript
-    echo '<input type="hidden" id="' . esc_attr($saved_value_field_id) . '" value="' . esc_attr($saved_participant) . '" />';
-
+    echo '<p class="description">' . esc_html($args['description']) . '</p>';
     echo '</td>';
     echo '</tr>';
   }

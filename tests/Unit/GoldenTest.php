@@ -11,8 +11,8 @@ use Brain\Monkey\Functions;
  *
  * For every case in tests/golden/cases.php this renders each output channel
  * of the plugin and compares it byte for byte with the stored expectation.
- * The expectations were generated from the 1.3.0 code and define the
- * behaviour the phase 2 refactor must preserve.
+ * The expectations of the public channels (shortcode, block, widget, single)
+ * go back to the 1.3.0 code; the admin channels were regenerated for 1.5.0.
  *
  * Regenerate after an intentional change:
  *   MTRN_UPDATE_GOLDENS=1 vendor/bin/phpunit --filter GoldenTest
@@ -24,12 +24,6 @@ class GoldenTest extends TestCase {
   /** @var array<int, array{0:string,1:mixed}> update_post_meta calls recorded during a save */
   private $saved = array();
 
-  /** @var mixed payload passed to wp_send_json_success */
-  private $json = null;
-
-  /** @var array<string, mixed> */
-  private $transients = array();
-
   /** @var int */
   private $currentPostId = 0;
 
@@ -39,8 +33,6 @@ class GoldenTest extends TestCase {
   protected function setUp(): void {
     parent::setUp();
     $this->saved = array();
-    $this->json = null;
-    $this->transients = array();
 
     Functions\when('checked')->alias(function ($checked, $current = true, $echo = true) {
       return $this->checkedSelected('checked', $checked, $current, $echo);
@@ -92,67 +84,13 @@ class GoldenTest extends TestCase {
       $this->saved[] = array($key, $value);
       return true;
     });
-    Functions\when('wp_send_json_success')->alias(function ($data = null) {
-      $this->json = $data;
-    });
+    Functions\when('rest_ensure_response')->returnArg();
     Functions\when('wp_die')->alias(static function ($message = '') {
       throw new \RuntimeException('wp_die: ' . $message);
     });
 
-    // Deterministic tournament data instead of the live JSON API
-    Functions\when('get_transient')->alias(function ($key) {
-      return array_key_exists($key, $this->transients) ? $this->transients[$key] : false;
-    });
-    Functions\when('set_transient')->alias(function ($key, $value) {
-      $this->transients[$key] = $value;
-      return true;
-    });
-    Functions\when('delete_transient')->alias(function ($key) {
-      unset($this->transients[$key]);
-      return true;
-    });
-    Functions\when('is_wp_error')->justReturn(false);
-    Functions\when('wp_remote_retrieve_response_code')->alias(static function ($response) {
-      return $response['response']['code'];
-    });
-    Functions\when('wp_remote_retrieve_body')->alias(static function ($response) {
-      return $response['body'];
-    });
-    Functions\when('wp_remote_get')->alias(static function ($url) {
-      parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
-      return self::tournamentResponse(isset($query['id']) ? $query['id'] : '');
-    });
-  }
-
-  private static function tournamentResponse(string $id): array {
-    if ($id === 'golden1') {
-      $body = array(
-        'id' => '1', 'slug' => 'golden1', 'name' => 'Golden Cup',
-        'showCourts' => true, 'showGroups' => true, 'showReferees' => false,
-        'groups' => array(array('displayId' => 'A'), array('displayId' => 'B')),
-        'participants' => array(
-          '11' => array('id' => 11, 'name' => 'Team One', 'displayId' => '1'),
-          '12' => array('id' => 12, 'name' => 'Team Two', 'displayId' => '2'),
-          '13' => array('id' => 13, 'name' => 'Team Three', 'displayId' => '3'),
-          '14' => array('id' => 14, 'name' => 'Team Four', 'displayId' => '4'),
-        ),
-        'finalMatches' => array(array('gameId' => '9', 'displayId' => '9')),
-        'finalRankTable' => array(array('rank' => 1, 'participant' => 11)),
-      );
-      return array('response' => array('code' => 200), 'body' => json_encode($body));
-    }
-    if ($id === 'single1') {
-      $body = array(
-        'id' => '2', 'slug' => 'single1', 'name' => 'Single Group',
-        'showCourts' => false, 'showGroups' => false, 'showReferees' => false,
-        'participants' => array(
-          '21' => array('id' => 21, 'name' => 'Solo A', 'displayId' => '1'),
-          '22' => array('id' => 22, 'name' => 'Solo B', 'displayId' => '2'),
-        ),
-      );
-      return array('response' => array('code' => 200), 'body' => json_encode($body));
-    }
-    return array('response' => array('code' => 500), 'body' => json_encode(array('error' => 'Tournament not found for slug ' . $id)));
+    // No output channel may wait for the service, the edit screen included
+    Functions\expect('wp_remote_get')->never();
   }
 
   /**
@@ -279,20 +217,12 @@ class GoldenTest extends TestCase {
     $out['admin-shortcode-box.html'] = ob_get_clean();
 
     // What PHP localizes for the admin scripts; input for tests/e2e/admin-js-golden.spec.js (js-* names are reserved for its outputs)
-    $typeConfig = \MTRN_Options::type($case['type']);
-    $utils = array('fieldPrefix' => 'mtrn_', 'ajaxActions' => array($typeConfig['ajax']['groups'], $typeConfig['ajax']['refresh_groups']));
-    if (isset($typeConfig['ajax']['teams'])) {
-      $utils['ajaxActionsTeams'] = array($typeConfig['ajax']['teams'], $typeConfig['ajax']['refresh_teams']);
-    }
-    $out['admin-js-config.json'] = json_encode($metaBox->localized_configs($postId) + array('adminUtils' => $utils), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+    $out['admin-js-config.json'] = json_encode($metaBox->localized_configs($postId), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
 
     if (isset($case['preview_post'])) {
-      $ajax = new \MTRN_Ajax_Handler($renderer);
-      $_POST = $case['preview_post'] + array('nonce' => 'nonce', 'post_id' => (string) $postId);
-      $this->json = null;
-      $ajax->preview($case['type']);
-      $_POST = array();
-      $out['preview-ajax.html'] = (string) $this->json;
+      $rest = new \MTRN_Rest_Controller($renderer);
+      $response = $rest->get_preview(new \WP_REST_Request(array('type' => $case['type'], 'values' => $case['preview_post'])));
+      $out['preview.html'] = $response['html'];
     }
 
     if (isset($case['save_post'])) {

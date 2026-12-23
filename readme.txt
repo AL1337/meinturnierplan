@@ -4,7 +4,7 @@ Tags: tournament, sports, table, matches, standings
 Requires at least: 6.3
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -45,18 +45,19 @@ This plugin uses language-specific service domains for both displaying tournamen
    - Provides tournament structure data via JSON API to help administrators configure displays
    - **Endpoint Used:**
     * `https://{language-domain}/json/json.php` (tournament structure data)
-   - **When:** Only in WordPress admin area when:
-     * Administrator enters a Tournament ID in settings
-     * Administrator clicks "Refresh Groups" or similar refresh buttons
-     * Admin preview is loaded or refreshed
+   - **When:** Only in the WordPress admin area, for users who can edit posts, when:
+     * The settings of a saved table or match list are opened, or a Tournament ID is entered there
+     * A "Refresh Groups" or "Refresh Participants" button is clicked
+     * A Tournament ID is entered in, or selected with, one of the blocks in the block editor
    - **What it retrieves:**
+     * Tournament name
      * Tournament groups/divisions structure
      * Team lists and names
      * Tournament options (showCourts, showGroups, showReferees, finalMatches)
    - **Purpose:**
      * Auto-populate group selection dropdowns in admin interface
      * Determine which features are available for the tournament
-     * Provide better admin user experience with automatic configuration
+     * Report a Tournament ID that does not exist
    - **Data cached:** Retrieved data is cached for 15 minutes to minimize API calls
    - **NOT used on frontend:** JSON API is only contacted from WordPress admin area, never from public-facing pages
 
@@ -132,7 +133,7 @@ The plugin is available in the following languages:
 
 **Multiple Display Methods:**
 
-* **Gutenberg Blocks** - Native block editor support for both tables and matches
+* **Gutenberg Blocks** - Both tables and matches, with a live preview in the editor. Select a saved table or match list, or just enter a Tournament ID
 * **Shortcodes** - `[mtrn-table]` and `[mtrn-matches]` with extensive customization options
 * **Widgets** - Legacy widget support for both content types
 
@@ -147,7 +148,7 @@ The plugin is available in the following languages:
 
 * External integration with tournament management systems via IDs
 * Responsive design - Mobile-friendly styling with automatic adjustments
-* AJAX-powered live preview in admin area
+* Live preview in the admin area
 * Automatic display on single custom post type pages
 
 = Usage =
@@ -217,7 +218,7 @@ The tournament pages on the MeinTurnierplan service no longer show the Tournamen
 = How do I display a tournament table? =
 
 You have several options:
-1. Use the Gutenberg block: Add the "Tournament Table" block to any post or page
+1. Use the Gutenberg block: Add the "Tournament Table" block to any post or page, then select a saved table or enter a Tournament ID
 2. Use the shortcode: `[mtrn-table post_id="123"]` (replace 123 with your table's post ID)
 3. Use the widget: Go to Appearance > Widgets and add the "Tournament Table" widget
 4. Visit the single post page directly - content displays automatically
@@ -295,6 +296,19 @@ Display Options:
 
 == Changelog ==
 
+= 1.5.0 =
+* New - The blocks accept a Tournament ID directly, with language and group. A saved table or match list is only needed for custom styling
+* New - The blocks show the real table or match list in the editor instead of a select box
+* New - A wrong Tournament ID is reported next to the field. For a valid one the tournament's name is shown
+* Tweak - The edit screens open without waiting for the tournament service; groups, participants and options are loaded afterwards
+* Tweak - The live preview sends one request per change instead of several
+* Tweak - Tournament data is cached once per tournament instead of three times per language, still for 15 minutes
+* Tweak - Loading tournament data and previews in the admin area requires the permission to edit posts
+* Fix - Switching a saved group, participant or match number back to "all" is reflected in the live preview
+* Fix - The placeholder icon of an embed without a Tournament ID no longer fills the page
+* Fix - Deleting the plugin also removes the settings of its widgets
+* Dev - The admin-ajax actions were replaced by REST routes under `meinturnierplan/v1`; `MTRN_Tournament_Data` is the only class that calls the tournament service. Shortcodes, attributes, meta keys, block names and widget ids are unchanged
+
 = 1.4.0 =
 * Fix - The single-post view of a table or match list converts colour opacity exactly like the shortcode, blocks and widgets. On PHP 8.4 it produced slightly different alpha values for some opacities (for example 50 %).
 * Fix - Tables and match lists whose post had no saved colours rendered black row backgrounds in blocks, widgets and `post_id` shortcodes; they now use the documented defaults
@@ -360,6 +374,9 @@ Display Options:
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.5.0 =
+* Blocks accept a Tournament ID directly and show a live preview in the editor. Faster edit screens and a clear message for a wrong Tournament ID. Existing content is displayed as before.
 
 = 1.4.0 =
 * Internal restructuring with behaviour-preserving tests, plus fixes for background colours, saved sizes and PHP 8.4 opacity rounding. Only code that referenced the plugin's PHP classes directly needs attention; see the changelog.
