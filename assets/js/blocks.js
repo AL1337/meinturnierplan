@@ -137,7 +137,8 @@
       });
     };
 
-    return el('div', { className: 'mtrn-block-source' },
+    // Fixed width, so the fields do not jump when an error appears
+    return el('div', { className: 'mtrn-block-source', style: { width: '100%', maxWidth: '480px' } },
       el(SelectControl, {
         __nextHasNoMarginBottom: true,
         __next40pxDefaultSize: true,
@@ -147,26 +148,35 @@
         help: posts.error ? i18n.listFailed : undefined,
         onChange: selectPost
       }),
-      el('form', { onSubmit: showTournament, style: { marginTop: '16px' } },
-        el(TextControl, {
-          __nextHasNoMarginBottom: true,
-          __next40pxDefaultSize: true,
-          label: i18n.enterId,
-          value: draft,
-          autoComplete: 'off',
-          onChange: function(value) {
-            setDraft(value);
-            setError('');
-          }
-        }),
-        error && el(Notice, { status: 'error', isDismissible: false }, error),
-        el(Button, {
-          variant: 'secondary',
-          type: 'submit',
-          isBusy: busy,
-          disabled: busy || !draft.trim(),
-          style: { marginTop: '8px' }
-        }, i18n.show)
+      // Own layout: WordPress styles forms inside a placeholder as a flex row
+      el('form', { onSubmit: showTournament, style: { display: 'block', width: '100%', marginTop: '16px' } },
+        // Field and button share a line; where that is too narrow (sidebar), the button wraps
+        el('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '8px' } },
+          el('div', { style: { flex: '1 1 160px' } },
+            el(TextControl, {
+              __nextHasNoMarginBottom: true,
+              __next40pxDefaultSize: true,
+              label: i18n.enterId,
+              value: draft,
+              autoComplete: 'off',
+              style: { height: '40px', margin: 0 },
+              onChange: function(value) {
+                setDraft(value);
+                setError('');
+              }
+            })
+          ),
+          el(Button, {
+            variant: 'secondary',
+            type: 'submit',
+            isBusy: busy,
+            disabled: busy || !draft.trim(),
+            style: { height: '40px', margin: 0 }
+          }, i18n.show)
+        ),
+        error && el('div', { style: { marginTop: '8px' } },
+          el(Notice, { status: 'error', isDismissible: false }, error)
+        )
       )
     );
   }
