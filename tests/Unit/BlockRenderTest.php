@@ -6,10 +6,12 @@ namespace MTRN\Tests\Unit;
 
 use MTRN_Blocks;
 use MTRN_Embed_Renderer;
+use MTRN_Options;
 
 /**
  * A block stores the ID of a saved post, whose settings must reach the embed
- * URL, or a tournament ID with a language and a group.
+ * URL, or a tournament ID with a language, a group and a post to take the look
+ * from.
  */
 class BlockRenderTest extends TestCase {
 
@@ -93,6 +95,87 @@ class BlockRenderTest extends TestCase {
     $this->assertSame('tournamentbase.co.uk', $this->host($html));
     $this->assertSame('/displayMatches.php', $this->path($html));
     $this->assertArrayNotHasKey('gr', $this->query($html));
+  }
+
+  /**
+   * @dataProvider types
+   */
+  public function test_a_tournament_id_takes_over_only_the_look_of_a_saved_post(string $type): void {
+    // Every option differs from its default, so one that is forgotten shows up
+    $colors = 0;
+    foreach (MTRN_Options::for_type($type) as $key => $def) {
+      switch ($def['kind']) {
+        case 'flag':
+        case 'wrap':
+          $value = '1';
+          break;
+        case 'style':
+          $value = $def['type'] === 'color' ? sprintf('ab%04d', ++$colors) : (string) ($def['default'] + 1);
+          break;
+        case 'color_opacity':
+          $value = sprintf('cd%04d', ++$colors);
+          $this->meta[42]['_mtrn_' . $def['opacity_key']] = '50';
+          break;
+        case 'size':
+          $value = '777';
+          break;
+        default:
+          $value = $key === 'language' ? 'es' : '3';
+      }
+      $this->meta[42]['_mtrn_' . $key] = $value;
+    }
+    $block = new MTRN_Blocks(new MTRN_Embed_Renderer());
+
+    $saved = $block->render_block($type, array('tableId' => '42'));
+    $default = $block->render_block($type, array('tournamentId' => 'direct1', 'language' => 'de'));
+    $styled = $block->render_block($type, array('tournamentId' => 'direct1', 'language' => 'de', 'styleId' => '42'));
+
+    // The look is the saved one, down to the last option
+    $this->assertSame($this->query($saved)['s'], $this->query($styled)['s']);
+    $this->assertSame($this->flags($saved), $this->flags($styled));
+    $this->assertNotSame(array(), $this->flags($styled));
+    $this->assertHasResponsiveWrapper($styled);
+    foreach ($this->query($default)['s'] as $param => $value) {
+      $this->assertNotSame($value, $this->query($styled)['s'][$param], $param);
+    }
+
+    // Tournament, language, filters and size are not
+    $this->assertSame('www.meinturnierplan.de', $this->host($styled));
+    $this->assertSame('direct1', $this->query($styled)['id']);
+    $this->assertSame('de', $this->query($styled)['setlang']);
+    foreach (array('gr', 'tm', 'mn') as $filter) {
+      $this->assertArrayNotHasKey($filter, $this->query($styled));
+    }
+    $this->assertStringContainsString('width="777"', $saved);
+    $this->assertStringContainsString('width="300" height="200"', $styled);
+
+    // The block's own group still applies
+    $group = $block->render_block($type, array('tournamentId' => 'direct1', 'group' => '2', 'styleId' => '42'));
+    $this->assertSame('2', $this->query($group)['gr']);
+  }
+
+  public static function types(): array {
+    return array('table' => array('table'), 'matches' => array('matches'));
+  }
+
+  public function test_a_style_that_no_longer_exists_means_the_default_styling(): void {
+    $block = new MTRN_Blocks(new MTRN_Embed_Renderer());
+    $default = $block->render_block('table', array('tournamentId' => 'direct1'));
+
+    foreach (array('', '0', '99', 'x', array('42')) as $style_id) {
+      $this->assertSame($default, $block->render_block('table', array('tournamentId' => 'direct1', 'styleId' => $style_id)));
+    }
+  }
+
+  public function test_a_saved_post_keeps_its_own_look(): void {
+    $this->meta[42] = array('_mtrn_tournament_id' => 'saved42', '_mtrn_text_color' => '112233');
+    $this->meta[43] = array('_mtrn_text_color' => '445566');
+    $block = new MTRN_Blocks(new MTRN_Embed_Renderer());
+
+    $this->assertSame(
+      $block->render_block('table', array('tableId' => '42')),
+      $block->render_block('table', array('tableId' => '42', 'styleId' => '43'))
+    );
   }
 
   public function test_a_saved_post_wins_over_a_tournament_id(): void {

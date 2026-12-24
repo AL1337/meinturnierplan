@@ -40,6 +40,10 @@
     "group": {
       "type": "string",
       "default": ""
+    },
+    "styleId": {
+      "type": "string",
+      "default": ""
     }
   },
   "editorScript": "mtrn-blocks",

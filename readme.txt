@@ -133,7 +133,7 @@ The plugin is available in the following languages:
 
 **Multiple Display Methods:**
 
-* **Gutenberg Blocks** - Both tables and matches, with a live preview in the editor. Select a saved table or match list, or just enter a Tournament ID
+* **Gutenberg Blocks** - Both tables and matches, with a live preview in the editor. Select a saved table or match list, or just enter a Tournament ID and optionally reuse the style of a saved one
 * **Shortcodes** - `[mtrn-table]` and `[mtrn-matches]` with extensive customization options
 * **Widgets** - Legacy widget support for both content types
 
@@ -232,6 +232,8 @@ Each tournament table and match list has extensive customization options in the 
 * Toggle visibility of specific columns or information
 * Use the live preview to see changes instantly
 
+To use the same look for several tournaments, set it up once in a table or match list. Then enter the other Tournament IDs in the blocks and choose that table or match list under **Style** in the block sidebar.
+
 = What are the shortcode attributes? =
 
 **Tournament Table Shortcode Attributes:**
@@ -298,6 +300,7 @@ Display Options:
 
 = 1.5.0 =
 * New - The blocks accept a Tournament ID directly, with language and group. A saved table or match list is only needed for custom styling
+* New - A tournament shown by its ID can reuse the look of a saved table or match list, chosen under "Style" in the block sidebar
 * New - The blocks show the real table or match list in the editor instead of a select box
 * New - A wrong Tournament ID is reported next to the field. For a valid one the tournament's name is shown
 * Tweak - The edit screens open without waiting for the tournament service; groups, participants and options are loaded afterwards

@@ -59,7 +59,7 @@ final class MTRN_Options {
           'block_json'      => 'blocks/tournament-table/block.json',
           'block_title'     => __('Tournament Table', 'meinturnierplan'),
           'block_description' => __('Display a saved tournament table or any tournament by its ID.', 'meinturnierplan'),
-          'block_direct_help' => __('Shown with the default styling. To change colors, fonts or columns, create a Tournament Table and select it here.', 'meinturnierplan'),
+          'block_style_help' => __('To use your own colors, fonts and columns, create a Tournament Table and choose it here. Only its look is used, not its tournament or group.', 'meinturnierplan'),
           'block_select_label' => __('Select a Tournament Table:', 'meinturnierplan'),
           'select_placeholder' => __('Please select a Tournament Table.', 'meinturnierplan'),
           'select_label'    => __('Select a Tournament Table', 'meinturnierplan'),
@@ -91,7 +91,7 @@ final class MTRN_Options {
           'block_json'      => 'blocks/tournament-matches/block.json',
           'block_title'     => __('Matches', 'meinturnierplan'),
           'block_description' => __('Display a saved match list or the matches of any tournament by its ID.', 'meinturnierplan'),
-          'block_direct_help' => __('Shown with the default styling. To change colors, fonts or columns, create a Tournament Match List and select it here.', 'meinturnierplan'),
+          'block_style_help' => __('To use your own colors, fonts and columns, create a Tournament Match List and choose it here. Only its look is used, not its tournament or filters.', 'meinturnierplan'),
           'block_select_label' => __('Select a Matches Table:', 'meinturnierplan'),
           'select_placeholder' => __('Please select a Matches Table.', 'meinturnierplan'),
           'select_label'    => __('Select a Matches Table', 'meinturnierplan'),
@@ -595,6 +595,36 @@ final class MTRN_Options {
           break;
         default:
           $atts[$def['attr']] = $value;
+      }
+    }
+
+    return $atts;
+  }
+
+  /**
+   * The look saved on a post as render attributes, to show another tournament
+   * in the same style: visible columns, responsive layout, fonts, spacing and
+   * colors. Everything that belongs to the post's own tournament is left out:
+   * its ID, language, group, participant, match numbers and iframe size.
+   *
+   * @param string $type    'table' or 'matches'.
+   * @param int    $post_id Saved post, 0 for the built-in defaults.
+   * @return array<string, string>
+   */
+  public static function style_attributes($type, $post_id) {
+    $values = self::resolve($type, array(), $post_id);
+    $atts = array();
+
+    foreach (self::for_type($type) as $key => $def) {
+      switch ($def['kind']) {
+        case 'flag':
+        case 'wrap':
+          $atts[$def['attr']] = $values[$key] ? '1' : '0';
+          break;
+        case 'style':
+        case 'color_opacity':
+          $atts[$def['attr']] = (string) $values[$key];
+          break;
       }
     }
 

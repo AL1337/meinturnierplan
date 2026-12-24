@@ -3,8 +3,9 @@
  *
  * A block shows a saved table / match list, or any tournament by its ID. The
  * source is chosen in the placeholder and can be changed in the sidebar; the
- * canvas shows the real embed, rendered by PHP. Texts, REST paths and the
- * language list are localized by PHP as window.mtrnBlocks.
+ * canvas shows the real embed, rendered by PHP. A tournament shown by its ID
+ * can borrow the look of a saved post. Texts, REST paths and the language list
+ * are localized by PHP as window.mtrnBlocks.
  *
  * @package MeinTurnierplan
  * @since   1.4.0
@@ -80,6 +81,18 @@
     return state;
   }
 
+  // Select options for the saved posts, with an entry for "none"
+  function savedPostOptions(posts, emptyLabel, selectedId, selectedName) {
+    const options = [{ value: '', label: emptyLabel }].concat((posts.data || []).map(function(post) {
+      return { value: post.id, label: post.title || '#' + post.id };
+    }));
+    if (selectedId && !options.some(option => option.value === String(selectedId))) {
+      // Still loading, or the post is not published any more
+      options.push({ value: String(selectedId), label: selectedName || '#' + selectedId });
+    }
+    return options;
+  }
+
   /**
    * Choose a saved post, or enter a Tournament ID
    */
@@ -97,17 +110,9 @@
       setError('');
     }, [tournamentId]);
 
-    const postOptions = [{ value: '', label: block.selectEmpty }].concat((posts.data || []).map(function(post) {
-      return { value: post.id, label: post.title || '#' + post.id };
-    }));
-    if (tableId && !postOptions.some(option => option.value === String(tableId))) {
-      // Still loading, or the post is not published any more
-      postOptions.push({ value: String(tableId), label: tableName || '#' + tableId });
-    }
-
     const selectPost = function(value) {
       const post = (posts.data || []).find(item => item.id === value);
-      setAttributes({ tableId: value, tableName: post ? post.title : '', tournamentId: '', language: '', group: '' });
+      setAttributes({ tableId: value, tableName: post ? post.title : '', tournamentId: '', language: '', group: '', styleId: '' });
     };
 
     const showTournament = function(event) {
@@ -144,7 +149,7 @@
         __next40pxDefaultSize: true,
         label: block.selectLabel,
         value: String(tableId || ''),
-        options: postOptions,
+        options: savedPostOptions(posts, block.selectEmpty, tableId, tableName),
         help: posts.error ? i18n.listFailed : undefined,
         onChange: selectPost
       }),
@@ -182,12 +187,13 @@
   }
 
   /**
-   * Language and group of a tournament entered by its ID
+   * Language, group and style of a tournament entered by its ID
    */
   function TournamentControls(props) {
     const { block, attributes, setAttributes } = props;
-    const { tournamentId, language, group } = attributes;
+    const { tournamentId, language, group, styleId } = attributes;
     const tournament = useRequest(tournamentId, () => fetchTournament(tournamentId));
+    const posts = useRequest(block.postsPath, () => fetchOnce(block.postsPath));
 
     const groupOptions = [{ value: '', label: block.groupEmpty }];
     if (tournament.data) {
@@ -229,7 +235,17 @@
           onChange: value => setAttributes({ group: value })
         })
       ),
-      el('p', { className: 'components-base-control__help', style: { marginTop: '16px' } }, block.directHelp)
+      el('div', { style: { marginTop: '16px' } },
+        el(SelectControl, {
+          __nextHasNoMarginBottom: true,
+          __next40pxDefaultSize: true,
+          label: i18n.style,
+          value: String(styleId || ''),
+          options: savedPostOptions(posts, i18n.styleDefault, styleId),
+          help: posts.error ? i18n.listFailed : block.styleHelp,
+          onChange: value => setAttributes({ styleId: value })
+        })
+      )
     );
   }
 
@@ -244,7 +260,7 @@
 
       edit: function(props) {
         const { attributes, setAttributes } = props;
-        const { tableId, tournamentId, language, group } = attributes;
+        const { tableId, tournamentId, language, group, styleId } = attributes;
         const blockProps = useBlockProps();
         const isSaved = Number(tableId) > 0;
         const controls = { block: block, attributes: attributes, setAttributes: setAttributes };
@@ -269,7 +285,7 @@
             el(Disabled, null,
               el(ServerSideRender, {
                 block: block.name,
-                attributes: isSaved ? { tableId: String(tableId) } : { tournamentId: tournamentId, language: language, group: group }
+                attributes: isSaved ? { tableId: String(tableId) } : { tournamentId: tournamentId, language: language, group: group, styleId: styleId }
               })
             )
           )

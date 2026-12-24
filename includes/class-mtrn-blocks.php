@@ -4,7 +4,7 @@
  *
  * A block shows either a saved table / match list post, with all settings of
  * that post, or a tournament entered directly by its ID, with the default
- * styling.
+ * styling or the look of a saved post.
  *
  * @package MeinTurnierplan
  * @since   1.4.0
@@ -70,7 +70,7 @@ class MTRN_Blocks {
         'selectLabel' => $config['block_select_label'],
         'selectEmpty' => $config['select_label'],
         'groupEmpty'  => $type === 'matches' ? __('All Matches', 'meinturnierplan') : __('Default', 'meinturnierplan'),
-        'directHelp'  => $config['block_direct_help'],
+        'styleHelp'   => $config['block_style_help'],
         'postsPath'   => $namespace . '/posts/' . $type
       );
     }
@@ -94,6 +94,8 @@ class MTRN_Blocks {
         /* translators: %s is the group display name */
         'groupName'    => __('Group %s', 'meinturnierplan'),
         'finalRound'   => __('Final Round', 'meinturnierplan'),
+        'style'        => __('Style', 'meinturnierplan'),
+        'styleDefault' => __('Default', 'meinturnierplan'),
         'loading'      => __('Loading tournament data...', 'meinturnierplan'),
         'unreachable'  => __('The tournament service could not be reached. Please try again later.', 'meinturnierplan'),
         'listFailed'   => __('The list could not be loaded. Please reload the page.', 'meinturnierplan'),
@@ -107,7 +109,8 @@ class MTRN_Blocks {
    * @param string $type       'table' or 'matches'.
    * @param array  $attributes Block attributes. 'tableId' is a saved post and
    *                           wins; otherwise 'tournamentId' with 'language'
-   *                           and 'group' is shown directly.
+   *                           and 'group' is shown directly, in the look of
+   *                           the saved post 'styleId' if there is one.
    * @return string HTML
    */
   public function render_block($type, $attributes) {
@@ -118,11 +121,12 @@ class MTRN_Blocks {
 
     $tournament_id = self::text_attribute($attributes, 'tournamentId');
     if ($tournament_id !== '') {
-      return $this->renderer->render($type, 0, array(
+      $style_id = (int) self::text_attribute($attributes, 'styleId');
+      return $this->renderer->render($type, 0, array_merge(MTRN_Options::style_attributes($type, $style_id), array(
         'id'    => $tournament_id,
         'lang'  => self::text_attribute($attributes, 'language'),
         'group' => self::text_attribute($attributes, 'group')
-      ));
+      )));
     }
 
     return '<div class="mtrn-block-placeholder">' . MTRN_Options::type($type)['select_placeholder'] . '</div>';

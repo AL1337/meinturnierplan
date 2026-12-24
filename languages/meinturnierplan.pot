@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-22T18:24:42+00:00\n"
+"POT-Creation-Date: 2026-12-24T16:16:15+00:00\n"
 "Project-Id-Version: MeinTurnierplan 1.5.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/meinturnierplan\n"
 "X-Domain: meinturnierplan\n"
@@ -40,7 +40,7 @@ msgid "Preview"
 msgstr ""
 
 #: includes/class-mtrn-admin-meta-boxes.php:273
-#: includes/class-mtrn-blocks.php:97
+#: includes/class-mtrn-blocks.php:99
 msgid "Loading tournament data..."
 msgstr ""
 
@@ -49,7 +49,7 @@ msgid "Tournament not found"
 msgstr ""
 
 #: includes/class-mtrn-admin-meta-boxes.php:275
-#: includes/class-mtrn-blocks.php:98
+#: includes/class-mtrn-blocks.php:100
 #: includes/class-mtrn-tournament-data.php:95
 msgid "The tournament service could not be reached. Please try again later."
 msgstr ""
@@ -67,6 +67,7 @@ msgstr ""
 #: includes/class-mtrn-admin-meta-boxes.php:278
 #: includes/class-mtrn-admin-utilities.php:441
 #: includes/class-mtrn-blocks.php:72
+#: includes/class-mtrn-blocks.php:98
 msgid "Default"
 msgstr ""
 
@@ -280,7 +281,11 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
-#: includes/class-mtrn-blocks.php:99
+#: includes/class-mtrn-blocks.php:97
+msgid "Style"
+msgstr ""
+
+#: includes/class-mtrn-blocks.php:101
 msgid "The list could not be loaded. Please reload the page."
 msgstr ""
 
@@ -318,7 +323,7 @@ msgid "Display a saved tournament table or any tournament by its ID."
 msgstr ""
 
 #: includes/class-mtrn-options.php:62
-msgid "Shown with the default styling. To change colors, fonts or columns, create a Tournament Table and select it here."
+msgid "To use your own colors, fonts and columns, create a Tournament Table and choose it here. Only its look is used, not its tournament or group."
 msgstr ""
 
 #: includes/class-mtrn-options.php:63
@@ -374,7 +379,7 @@ msgid "Display a saved match list or the matches of any tournament by its ID."
 msgstr ""
 
 #: includes/class-mtrn-options.php:94
-msgid "Shown with the default styling. To change colors, fonts or columns, create a Tournament Match List and select it here."
+msgid "To use your own colors, fonts and columns, create a Tournament Match List and choose it here. Only its look is used, not its tournament or filters."
 msgstr ""
 
 #: includes/class-mtrn-options.php:95

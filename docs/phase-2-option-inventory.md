@@ -262,4 +262,5 @@ them: the admin-ajax actions became REST routes under `meinturnierplan/v1`
 (see `includes/class-mtrn-rest-controller.php`), and the transients
 `mtrn_groups_*`, `mtrn_teams_*` and `mtrn_data_*` became one
 `mtrn_tournament_{md5 of the ID}` per tournament. The blocks gained the
-attributes `tournamentId`, `language` and `group`; `tableId` wins when set.
+attributes `tournamentId`, `language`, `group` and `styleId` (a saved post
+whose look is used for `tournamentId`); `tableId` wins when set.

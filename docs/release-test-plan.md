@@ -76,7 +76,9 @@ real embeds, and the visual result. Allow about 45 minutes.
 3. Insert another "Tournament Table" block, enter a wrong ID and click "Show
    tournament": an error appears under the field. Enter `1447850327`: the
    table appears. In the sidebar change Language to German and Group to
-   Group B; the embed follows. Publish and view the page.
+   Group B; the embed follows. Then choose a saved table with clearly visible
+   colors under Style: the embed takes over its look, but keeps the
+   tournament, language and group. Publish and view the page.
 4. Open a page that was made with an older version: its blocks show their
    embeds and no "invalid content" message.
 5. Log in as an Author: steps 1 to 3 work the same.
