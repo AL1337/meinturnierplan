@@ -12,27 +12,29 @@
   margin: 10px 0;
 }
 
-/* Admin two-column layout */
+/* Admin two-column layout. The preview moves below the settings when the meta
+   box is too narrow for both, whatever the window size, admin menu or number of
+   columns on the screen. */
 .mtrn-admin-two-column-layout {
   display: flex;
+  flex-wrap: wrap;
   gap: 20px;
   align-items: flex-start;
   padding-block: 8px;
 }
 
 .mtrn-admin-column {
-  flex: 1;
   min-width: 0; /* Allows flex items to shrink below their content width */
 }
 
 .mtrn-admin-column-left {
-  flex: 1.1; /* Settings take slightly more space */
+  flex: 11 1 440px; /* Settings take slightly more space */
 }
 
 .mtrn-admin-column-right {
   position: sticky;
-  top: 0;
-  flex: 0.9; /* Preview takes slightly less space */
+  top: calc(var(--wp-admin--admin-bar--height, 32px) + 10px); /* Below the admin bar */
+  flex: 9 1 340px; /* Preview takes slightly less space */
 }
 
 .mtrn-admin-column h3 {
@@ -48,33 +50,34 @@
   clear: both;
 }
 
-/* Responsive design for admin layout */
-@media (max-width: 1366px) {
-  .mtrn-admin-two-column-layout {
-    flex-direction: column;
-    gap: 15px;
-  }
-
-  .mtrn-admin-column-left,
-  .mtrn-admin-column-right {
-    flex: none;
-    width: 100%;
-  }
-}
-
 /* Ensure form table in settings column is responsive */
 .mtrn-admin-column-left .form-table {
   width: 100%;
   max-width: none;
 }
 
-.mtrn-admin-column-left .form-table th {
-  width: 35%;
-  padding-right: 10px;
+/* Fields shrink with the column, so they never reach under the preview */
+.mtrn-admin-column-left .form-table input[type="text"].regular-text,
+.mtrn-admin-column-left .form-table select.regular-text {
+  width: 100%;
+  min-width: 0;
 }
 
-.mtrn-admin-column-left .form-table td {
-  width: 65%;
+/* Below this width WordPress puts the labels above the fields */
+@media (min-width: 783px) {
+  .mtrn-admin-column-left .form-table th {
+    width: 30%;
+    padding-right: 10px;
+  }
+
+  .mtrn-admin-column-left .form-table td {
+    width: 70%;
+  }
+
+  .mtrn-admin-column-left .form-table input[type="text"].regular-text,
+  .mtrn-admin-column-left .form-table select.regular-text {
+    max-width: 25em;
+  }
 }
 
 /* Group Header */
@@ -164,8 +167,9 @@ input[type="number"].regular-text {
 /* Color/opacity picker layout */
 .mtrn-color-opacity-field {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 15px;
+  gap: 8px 15px;
 }
 
 .mtrn-color-opacity-field__color {

@@ -49,6 +49,10 @@ real embeds, and the visual result. Allow about 45 minutes.
    again: name, group and preview return.
 10. With the Network tab open, drag an opacity slider and type a two-digit font
     size: each sends a single `preview` request once you pause.
+11. Make the window narrower step by step, once with a colour picker open: the
+    preview never covers a field. When there is no room for both, the preview
+    moves below the settings. While scrolling, the "Preview" heading stays
+    visible below the admin bar.
 
 ## 2. Match List edit screen
 
