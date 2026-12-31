@@ -19,6 +19,7 @@ const SCRIPTS = ['admin-meta-boxes.js', 'shortcode-generator.js', 'admin-preview
 
 // Globals WordPress would provide. window.__mtrnCalls records every request;
 // window.__mtrnHold makes requests wait until window.__mtrnRelease() is called.
+// window.__mtrnPreviewHtml replaces the answer of the preview route.
 function harness(jsConfig) {
   return `
     window.mtrnShortcodeConfig = { fieldId: 'mtrn_shortcode_field', copyButtonId: 'mtrn_copy_shortcode', successMessageId: 'mtrn_copy_success', fieldPrefix: 'mtrn_', updateCallback: 'updateShortcode' };
@@ -41,7 +42,7 @@ function harness(jsConfig) {
       function answer(request) {
         if (request.path.indexOf('/meinturnierplan/v1/preview/') === 0) {
           if (window.__mtrnFailPreview) throw { code: 'fetch_error', message: 'offline' };
-          return { html: '<div class="fake-preview">' + JSON.stringify(request.data.values) + '</div>' };
+          return { html: window.__mtrnPreviewHtml || '<div class="fake-preview">' + JSON.stringify(request.data.values) + '</div>' };
         }
         var id = new URLSearchParams(request.path.split('?')[1]).get('id');
         if (tournaments[id]) return tournaments[id];

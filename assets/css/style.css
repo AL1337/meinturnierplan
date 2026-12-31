@@ -21,6 +21,7 @@
   gap: 20px;
   align-items: flex-start;
   padding-block: 8px;
+  container: mtrn-layout / inline-size;
 }
 
 .mtrn-admin-column {
@@ -35,6 +36,16 @@
   position: sticky;
   top: calc(var(--wp-admin--admin-bar--height, 32px) + 10px); /* Below the admin bar */
   flex: 9 1 340px; /* Preview takes slightly less space */
+}
+
+/* Side by side (both columns and the gap fit), the preview is never higher than
+   the window: a long table scrolls inside its box, below the heading. */
+@container mtrn-layout (min-width: 800px) {
+  .mtrn-admin-column-right {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - var(--wp-admin--admin-bar--height, 32px) - 20px);
+  }
 }
 
 .mtrn-admin-column h3 {

@@ -307,6 +307,7 @@ Display Options:
 * Tweak - The live preview sends one request per change instead of several
 * Tweak - Tournament data is cached once per tournament instead of three times per language, still for 15 minutes
 * Tweak - Loading tournament data and previews in the admin area requires the permission to edit posts
+* Tweak - A preview that is taller than the window scrolls inside its box on the edit screens, and keeps its position when an option changes
 * Fix - Switching a saved group, participant or match number back to "all" is reflected in the live preview
 * Fix - The placeholder icon of an embed without a Tournament ID no longer fills the page
 * Fix - The preview on the edit screens no longer covers the settings on medium-sized windows, and its heading stays visible below the admin bar

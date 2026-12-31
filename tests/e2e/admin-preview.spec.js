@@ -230,3 +230,52 @@ test('names from the service are shown as text, never as markup', async ({ page 
   await expect(page.locator('#mtrn_tournament_id_status img')).toHaveCount(0);
   expect(await page.evaluate(() => window.__mtrnXss)).toBeUndefined();
 });
+
+test('a preview taller than the window scrolls inside its box, unless it is below the settings', async ({ page }) => {
+  const measure = () => page.evaluate(() => {
+    const box = document.getElementById('mtrn-preview');
+    const column = box.parentElement;
+    return { column: column.offsetHeight, window: window.innerHeight, scrolls: box.scrollHeight > box.clientHeight, below: column.offsetTop > 1000 };
+  });
+  await page.setViewportSize({ width: 1400, height: 700 });
+  await openEditScreen(page, 'table-customized');
+  await page.evaluate(() => { document.querySelector('#mtrn-preview iframe').style.height = '3000px'; });
+
+  const beside = await measure();
+  expect(beside.below).toBe(false);
+  expect(beside.scrolls).toBe(true);
+  expect(beside.column).toBeLessThan(beside.window);
+
+  await page.setViewportSize({ width: 700, height: 700 });
+  const below = await measure();
+  expect(below.below).toBe(true);
+  expect(below.scrolls).toBe(false);
+  expect(below.column).toBeGreaterThan(3000);
+});
+
+test('a refreshed preview keeps its scroll position, also after two quick changes', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 700 });
+  await openEditScreen(page, 'table-customized');
+  await page.evaluate(() => {
+    window.__mtrnPreviewHtml = '<iframe id="mtrn-table-new" style="display:block;height:150px"></iframe>';
+    const box = document.getElementById('mtrn-preview');
+    box.querySelector('iframe').style.height = '3000px';
+    box.scrollTop = 1200;
+  });
+  const top = () => page.evaluate(() => document.getElementById('mtrn-preview').scrollTop);
+  expect(await top()).toBe(1200);
+
+  await page.fill('#mtrn_font_size', '15');
+  await settle(page);
+  await page.fill('#mtrn_font_size', '16');
+  await settle(page);
+  expect(await top()).toBe(0); // the new embed is still low
+
+  // What frontend.js does when the embed reports its size
+  await page.evaluate(() => {
+    const embed = document.getElementById('mtrn-table-new');
+    embed.setAttribute('data-mtrn-sized', 'true');
+    embed.style.height = '3000px';
+  });
+  await expect.poll(top).toBe(1200);
+});

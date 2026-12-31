@@ -29,6 +29,7 @@
   var previewRequest = null;    // AbortController of the running request
   var shownValues = null;       // form values of the preview on screen (or on its way)
   var formTouched = false;
+  var scrollKeeper = null;      // set while a new preview waits to get its scroll position back
 
   var tournamentTimer = null;
   var tournamentRequest = 0;    // number of the latest lookup, older answers are ignored
@@ -80,6 +81,40 @@
     );
   }
 
+  /**
+   * Replace the preview and keep its scroll position. A new embed starts low
+   * and grows once it reports its size (see frontend.js), so the position is
+   * restored at that moment.
+   */
+  function showPreview(html) {
+    var box = document.getElementById('mtrn-preview');
+    var position = { top: box.scrollTop, left: box.scrollLeft };
+
+    if (scrollKeeper) {
+      position = scrollKeeper.position; // the previous preview never got that far
+      scrollKeeper.observer.disconnect();
+      scrollKeeper = null;
+    }
+
+    $(box).html(html);
+
+    var embed = box.querySelector('iframe');
+    if (!embed || !window.ResizeObserver || (!position.top && !position.left)) {
+      return;
+    }
+
+    var observer = new ResizeObserver(function() {
+      if (embed.getAttribute('data-mtrn-sized') === 'true') {
+        observer.disconnect();
+        scrollKeeper = null;
+        box.scrollTop = position.top;
+        box.scrollLeft = position.left;
+      }
+    });
+    scrollKeeper = { observer: observer, position: position };
+    observer.observe(embed);
+  }
+
   function updatePreview() {
     clearTimeout(previewTimer);
 
@@ -110,7 +145,7 @@
       signal: request.signal
     }).then(function(response) {
       if (request === previewRequest) {
-        $('#mtrn-preview').html(response.html);
+        showPreview(response.html);
       }
     }, function() {
       if (request === previewRequest) {

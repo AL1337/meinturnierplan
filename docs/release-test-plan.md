@@ -53,6 +53,9 @@ real embeds, and the visual result. Allow about 45 minutes.
     preview never covers a field. When there is no room for both, the preview
     moves below the settings. While scrolling, the "Preview" heading stays
     visible below the admin bar.
+12. Choose a tournament with many matches in a Match List post: the preview
+    box ends inside the window and scrolls by itself. Scroll it to the bottom
+    and change a border size: the preview refreshes and stays at the bottom.
 
 ## 2. Match List edit screen
 
