@@ -310,6 +310,7 @@ Display Options:
 * Fix - Switching a saved group, participant or match number back to "all" is reflected in the live preview
 * Fix - The placeholder icon of an embed without a Tournament ID no longer fills the page
 * Fix - The preview on the edit screens no longer covers the settings on medium-sized windows, and its heading stays visible below the admin bar
+* Fix - Tables and match lists with "Responsive Layout" no longer leave empty space below them in wide columns
 * Fix - Deleting the plugin also removes the settings of its widgets
 * Dev - The admin-ajax actions were replaced by REST routes under `meinturnierplan/v1`; `MTRN_Tournament_Data` is the only class that calls the tournament service. Shortcodes, attributes, meta keys, block names and widget ids are unchanged
 

@@ -74,6 +74,20 @@ class TableShortcodeTest extends TestCase {
     $this->assertStringContainsString('width="500" height="400"', $html);
   }
 
+  /**
+   * The saved height was measured in the narrow admin preview. A responsive
+   * embed needs less height in a wider column, but it can only grow.
+   */
+  public function test_responsive_embeds_start_low_and_grow(): void {
+    $size = array('id' => 'abc123', 'width' => '421', 'height' => '1154');
+    $this->assertStringContainsString('width="421" height="150"', $this->render($size + array('s-wrap' => 'true')));
+    $this->assertStringContainsString('width="421" height="1154"', $this->render($size + array('s-wrap' => 'false')));
+    $this->assertStringContainsString('height="120"', $this->render(array('id' => 'abc123', 'height' => '120', 's-wrap' => 'true')));
+
+    $this->meta[42] = array('_mtrn_tournament_id' => 'saved1', '_mtrn_responsive' => '1', '_mtrn_width' => '421', '_mtrn_height' => '1154');
+    $this->assertStringContainsString('width="421" height="150"', $this->render(array('post_id' => '42')));
+  }
+
   public function test_responsive_attribute_accepts_true_and_1(): void {
     $this->assertHasResponsiveWrapper($this->render(array('id' => 'abc123', 's-wrap' => 'true')));
     $this->assertHasResponsiveWrapper($this->render(array('id' => 'abc123', 's-wrap' => '1')));

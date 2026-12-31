@@ -126,6 +126,8 @@ the (empty) content and matches the admin preview.
 2. If the site has a cookie banner or chat widget that loads later, wait ten
    seconds after load: the embeds must keep their size.
 3. Reload the page several times: no embed stays at its initial 300 x 200.
+4. On a desktop width, a long match list with Responsive on ends right above
+   the next content, without empty space below "Show Full Tournament".
 
 ## 8. Lifecycle
 

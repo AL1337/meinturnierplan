@@ -147,7 +147,7 @@ class BlockRenderTest extends TestCase {
       $this->assertArrayNotHasKey($filter, $this->query($styled));
     }
     $this->assertStringContainsString('width="777"', $saved);
-    $this->assertStringContainsString('width="300" height="200"', $styled);
+    $this->assertStringContainsString('width="300" height="150"', $styled); // responsive embeds start at 150
 
     // The block's own group still applies
     $group = $block->render_block($type, array('tournamentId' => 'direct1', 'group' => '2', 'styleId' => '42'));

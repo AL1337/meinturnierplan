@@ -18,6 +18,14 @@ if (!defined('ABSPATH')) {
 class MTRN_Embed_Renderer {
 
   /**
+   * Highest starting height of a responsive embed, in pixels. Must differ from
+   * the fallback height in frontend.js (200): when that script loads after the
+   * embed, switching to the fallback height is what makes the service report
+   * the size again.
+   */
+  const RESPONSIVE_START_HEIGHT = 150;
+
+  /**
    * Render an embed.
    *
    * @param string   $type    'table' or 'matches'.
@@ -36,6 +44,12 @@ class MTRN_Embed_Renderer {
     $base_url = MTRN_Admin_Utilities::get_api_base_url($values['language']);
     $iframe_url = $base_url . '/' . $config['endpoint'] . '?' . MTRN_Options::embed_query($type, $values);
 
+    // A responsive embed wraps its text, so its height depends on the width it
+    // gets. The saved height was measured in the narrow admin preview, and the
+    // service never reports less than the height the iframe starts with. Start
+    // low and let the resize script grow it, or empty space remains below.
+    $height = $values['responsive'] ? min($values['height'], self::RESPONSIVE_START_HEIGHT) : $values['height'];
+
     // Unique id per embed instance; the resize script matches on the prefix only
     $iframe_id = $config['id_prefix'] . $values['tournament_id'] . '-' . substr(md5(wp_json_encode($values)), 0, 8);
 
@@ -46,7 +60,7 @@ class MTRN_Embed_Renderer {
       esc_attr($iframe_id),
       esc_url($iframe_url),
       $values['width'],
-      $values['height'],
+      $height,
       __('Your browser does not support the tournament widget.', 'meinturnierplan'),
       esc_url($base_url),
       esc_attr($values['tournament_id']),
